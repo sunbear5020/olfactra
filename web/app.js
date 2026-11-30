@@ -2546,6 +2546,58 @@
       var f = formulate(); if (f) copyRecipe(f);
     });
 
+    renderGcmsControls();
+    on(byId("gcms-demo"), "change", function (e) { state.gcms.demo = e.target.value; });
+    on(byId("gcms-load-demo"), "click", function () {
+      var first = (G && G.examples && G.examples[0]) ? G.examples[0].id : null;
+      loadDemoProfile(state.gcms.demo || first);
+    });
+    on(byId("gcms-clear"), "click", function () {
+      var ta = byId("gcms-text"); if (ta) ta.value = "";
+      var fi = byId("gcms-file"); if (fi) fi.value = "";
+      state.gcms.result = null; state.gcms.label = "";
+      var summary = byId("gcms-summary"); if (summary) summary.innerHTML = "";
+      gcmsRender();
+    });
+    on(byId("gcms-file"), "change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var ta = byId("gcms-text");
+        if (ta) ta.value = String(reader.result || "");
+        state.gcms.label = file.name.replace(/\.[^.]+$/, "");
+        gcmsRun();
+      };
+      reader.readAsText(file, "utf-8");
+    });
+    on(byId("gcms-product"), "change", function (e) {
+      state.gcms.product = e.target.value;
+      state.gcms.load = null;
+      var pt = PRODUCT[state.gcms.product];
+      var loadEl = byId("gcms-load");
+      if (loadEl) { loadEl.value = pt.load_default; byId("gcms-load-out").textContent = fmt(pt.load_default); }
+      if (state.gcms.result) gcmsRun();
+    });
+    on(byId("gcms-load"), "input", function (e) {
+      state.gcms.load = Number(e.target.value);
+      byId("gcms-load-out").textContent = fmt(state.gcms.load);
+      if (state.gcms.result) gcmsRun();
+    });
+    on(byId("gcms-volume"), "input", function (e) {
+      state.gcms.volume = Number(e.target.value);
+      byId("gcms-volume-out").textContent = fmt(state.gcms.volume);
+      if (state.gcms.result) gcmsRun();
+    });
+    on(byId("gcms-run"), "click", function () {
+      gcmsRun();
+      var el = byId("gcms-summary");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    on(byId("gcms-to-studio"), "click", gcmsToStudio);
+    on(byId("gcms-md"), "click", gcmsMarkdown);
+    on(byId("gcms-json"), "click", gcmsJson);
+
     on(byId("atlas-search"), "input", function (e) {
       state.atlas.q = e.target.value;
       renderAtlasGrid(); renderAtlasTimeline();
