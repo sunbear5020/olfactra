@@ -146,7 +146,7 @@ CHECK = r"""
   // ---- the page rendered the GCMS panel content
   out.dom = { summary: document.getElementById('gcms-summary').innerHTML.length,
     table: document.querySelector('#gcms-table tbody').innerHTML.length,
-    balance: document.getElementById('studio-balance').innerHTML.length };
+    balance: document.getElementById('studio-balance-report').innerHTML.length };
   return JSON.stringify(out);
 })()
 """

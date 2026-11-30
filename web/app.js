@@ -1837,7 +1837,7 @@
   }
 
   function renderBalance(f) {
-    var host = byId("studio-balance");
+    var host = byId("studio-balance-report");
     if (!host) return;
     if (!f) { host.innerHTML = ""; return; }
     var d = balanceDiagnosis(f);
