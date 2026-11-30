@@ -2162,7 +2162,7 @@
     var cov = res.coverage;
     summary.innerHTML = [
       ["성분", fmt(cov.total), "개"],
-      ["매칭", fmt(cov.matched) + " (" + fmt(cov.countPct, 1) + "%)", "개"],
+      ["매칭", fmt(cov.matched), "개 · " + fmt(cov.countPct, 1) + "%"],
       ["매칭 면적", fmt(cov.matchedArea, 1), "%"],
       ["미매칭", fmt(cov.unmatched), "개"],
       ["재구성 원료", fmt(res.composition.materials), "종"],
