@@ -201,6 +201,32 @@ PRODUCT_TYPES: dict[str, ProductType] = {
 REQUIRED_RATIO_TOLERANCE = 0.5   # %p
 
 
+def _josa_eun(word: str) -> str:
+    """'은/는' by the final consonant of the last syllable (Korean particle)."""
+    w = str(word).strip()
+    if not w:
+        return "는"
+    code = ord(w[-1])
+    if not 0xAC00 <= code <= 0xD7A3:
+        return "는"
+    return "은" if (code - 0xAC00) % 28 else "는"
+
+#: Working top/middle/base bands for a *balanced* blend, as % of the concentrate.
+#: These are perfumery working ranges assembled from public blending practice, not
+#: measurements: a chypre, a soliflore or a diffuser refill can be balanced and
+#: still sit outside them.  They exist to make an imbalance visible and to give the
+#: headroom advice a direction, and every value derived from them is ``heuristic``.
+NOTE_TARGETS: dict[str, dict[str, tuple[float, float]]] = {
+    "skin": {"top": (15.0, 35.0), "middle": (30.0, 50.0), "base": (20.0, 40.0)},
+    "surface": {"top": (10.0, 30.0), "middle": (25.0, 45.0), "base": (30.0, 55.0)},
+}
+
+#: A single material taking this much of the concentrate is worth flagging.
+SINGLE_MATERIAL_SHARE_WARN = 50.0
+#: Below this many materials a note pyramid cannot be read as a pyramid.
+MIN_MATERIALS = 3
+
+
 @dataclass
 class MaterialRow:
     id: str
@@ -367,7 +393,7 @@ def formulate(
 
     if pt.cap_scale != 1.0:
         warnings.append(
-            f"노출 경로 보정: {pt.name_ko}은(는) 피부 도포 제품이 아니라 "
+            f"노출 경로 보정: {pt.name_ko}{_josa_eun(pt.name_ko)} 피부 도포 제품이 아니라 "
             f"공간 확산·분무 제형이므로 상한을 ×{pt.cap_scale:g}로 완화해 판정했습니다 "
             "(피부 기준 상한 × 노출 경로 계수). 환기·영유아·반려동물 주의는 완화되지 않습니다."
         )
@@ -456,6 +482,267 @@ def propose_max_share(molecule_id: str, product_type: str, load_pct: float | Non
     # finished % ≈ load * share * (fragrance density / bottle density); use 1.0 as first order
     share = m.working_cap_pct * pt.cap_scale / load * 100.0
     return round(min(100.0, max(0.0, share)), 2)
+
+
+def _accord_of(formula: Formula) -> dict[str, float]:
+    return {row.id: row.share_pct for row in formula.rows}
+
+
+def refit(formula: Formula, changes: Mapping[str, float]) -> Formula:
+    """Re-formulate the same bottle with some material shares replaced.
+
+    Used by :func:`balance_diagnosis` so a suggested reduction is not just claimed
+    but recomputed with the same arithmetic the report shows.
+    """
+    accord = _accord_of(formula)
+    accord.update({k: float(v) for k, v in changes.items()})
+    return formulate(formula.product_type.id, formula.volume_ml, formula.load_pct, accord)
+
+
+def max_load_for_composition(formula: Formula, upper: float = 60.0) -> float:
+    """Largest load (%) that keeps this exact composition inside every ceiling.
+
+    Numeric bisection over :func:`formulate`, so the value is the same arithmetic
+    the STUDIO table uses.  It ignores the product's *recommended* load range,
+    which is reported separately by the caller.
+    """
+    def worst(load: float) -> float:
+        probe = formulate(formula.product_type.id, formula.volume_ml, load, _accord_of(formula))
+        return max((r.cap_ratio for r in probe.rows), default=0.0)
+
+    if worst(0.5) > 1.0:
+        return 0.5
+    lo, hi = 0.5, upper
+    if worst(hi) <= 1.0:
+        return upper
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if worst(mid) <= 1.0:
+            lo = mid
+        else:
+            hi = mid
+    return round(lo, 1)
+
+
+def max_share_for_material(formula: Formula, molecule_id: str,
+                           target_ratio: float = 1.0) -> float:
+    """Largest share (%) of this concentrate that keeps one material at/below a cap ratio.
+
+    ``target_ratio`` defaults to 1.0 (the ceiling itself); pass 0.6 to ask how much
+    of a material fits inside the *caution-free* part of the range.
+    """
+    row = next((r for r in formula.rows if r.id == molecule_id), None)
+    if row is None:
+        raise KeyError(f"{molecule_id!r} is not part of this formula")
+    if row.cap_ratio <= target_ratio:
+        return round(row.share_pct, 1)
+
+    def ratio_at(share: float) -> float:
+        try:
+            probe = refit(formula, {molecule_id: share})
+        except ValueError:   # every share became zero — nothing left to be over
+            return 0.0
+        r = next((r for r in probe.rows if r.id == molecule_id), None)
+        return r.cap_ratio if r else 0.0
+
+    lo, hi = 0.0, row.share_pct
+    if ratio_at(lo) > target_ratio:  # cannot happen with the gates as written, but stay honest
+        return 0.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if ratio_at(mid) <= target_ratio:
+            lo = mid
+        else:
+            hi = mid
+    # rounding to 0.1 can push the value back over the target — settle downward
+    share = round(lo, 1)
+    while share > 0 and ratio_at(share) > target_ratio:
+        share = round(share - 0.1, 1)
+    return max(0.0, share)
+
+
+def balance_diagnosis(formula: Formula) -> dict:
+    """Note-pyramid bias and headroom-based corrections for one formula.
+
+    Returns flags (which note band is off and in which direction), the materials
+    that sit over or near their ceiling together with the largest share each can
+    still carry, the largest load this composition tolerates, and concrete
+    suggestions that have been **recomputed** with :func:`refit` before they are
+    stated.  All of it is heuristic working advice, not a safety assessment.
+    """
+    pt = formula.product_type
+    targets = NOTE_TARGETS.get(pt.exposure, NOTE_TARGETS["skin"])
+    shares = {note: formula.note_balance.get(note, 0.0) * 100.0 for note in mol_lib.NOTES}
+    flags: list[dict] = []
+    for note in mol_lib.NOTES:
+        lo, hi = targets[note]
+        value = shares[note]
+        if value > hi + 0.5:
+            flags.append({
+                "code": f"{note}_heavy",
+                "note": note,
+                "label_ko": f"{mol_lib.NOTE_LABELS_KO[note]} 노트 편중",
+                "detail_ko": (
+                    f"{mol_lib.NOTE_LABELS_KO[note]} 노트가 {value:.1f}%로 작업 범위 "
+                    f"{lo:g}–{hi:g}%를 넘습니다."
+                ),
+                "excess_pp": round(value - hi, 1),
+            })
+        elif value < lo - 0.5:
+            flags.append({
+                "code": f"{note}_thin",
+                "note": note,
+                "label_ko": f"{mol_lib.NOTE_LABELS_KO[note]} 노트 부족",
+                "detail_ko": (
+                    f"{mol_lib.NOTE_LABELS_KO[note]} 노트가 {value:.1f}%로 작업 범위 "
+                    f"{lo:g}–{hi:g}%에 못 미칩니다."
+                ),
+                "excess_pp": round(lo - value, 1),
+            })
+    if len(formula.rows) < MIN_MATERIALS:
+        flags.append({
+            "code": "few_materials",
+            "note": None,
+            "label_ko": "원료 수 부족",
+            "detail_ko": f"원료가 {len(formula.rows)}종입니다 — 노트 피라미드를 읽으려면 최소 {MIN_MATERIALS}종이 필요합니다.",
+            "excess_pp": 0.0,
+        })
+    biggest = max(formula.rows, key=lambda r: r.share_pct) if formula.rows else None
+    if biggest and biggest.share_pct >= SINGLE_MATERIAL_SHARE_WARN:
+        flags.append({
+            "code": "single_material",
+            "note": biggest.note,
+            "label_ko": "단일 원료 비중 과다",
+            "detail_ko": f"{biggest.name_ko} 한 종이 농축액의 {biggest.share_pct:.1f}%를 차지합니다.",
+            "excess_pp": 0.0,
+        })
+
+    tight: list[dict] = []
+    caps: dict[str, float] = {}
+    for row in sorted(formula.rows, key=lambda r: -r.cap_ratio):
+        if row.status == "ok":
+            continue
+        target_ratio = 1.0 if row.status == "over" else 0.6
+        cap_share = max_share_for_material(formula, row.id, target_ratio=target_ratio)
+        caps[row.id] = cap_share
+        tight.append({
+            "id": row.id,
+            "name_ko": row.name_ko,
+            "status": row.status,
+            "finished_pct_ww": round(row.finished_pct_ww, 4),
+            "cap_pct": round(row.cap_pct, 3),
+            "cap_ratio": round(row.cap_ratio, 3),
+            "share_pct": round(row.share_pct, 2),
+            "max_share_pct": cap_share,
+            "reduction_pp": round(row.share_pct - cap_share, 1),
+        })
+    # a reduction only helps if the removed share goes somewhere: hand it to the
+    # materials that are inside their ceiling, in proportion to their current share
+    accord = _accord_of(formula)
+    deficit = 0.0
+    for mid, cap_share in caps.items():
+        deficit += max(0.0, accord[mid] - cap_share)
+        accord[mid] = cap_share
+    pool = [mid for mid in accord if mid not in caps and accord[mid] > 0]
+    if deficit > 0 and pool:
+        pool_total = sum(accord[mid] for mid in pool)
+        for mid in pool:
+            accord[mid] += deficit * accord[mid] / pool_total
+    verified = formula
+    if tight:
+        try:
+            verified = formulate(formula.product_type.id, formula.volume_ml, formula.load_pct, accord)
+        except ValueError:   # all shares reduced to zero; the ceiling advice is the load ceiling
+            verified = formula
+    worst_ratio = max((r.cap_ratio for r in formula.rows), default=0.0)
+    headroom = round(max(0.0, 1.0 - worst_ratio) * 100.0, 1)
+    load_ceiling = max_load_for_composition(formula)
+
+    suggestions: list[str] = []
+    over = [t for t in tight if t["status"] == "over"]
+    caution = [t for t in tight if t["status"] == "caution"]
+    if over:
+        parts = ", ".join(f"{t['name_ko']} {t['share_pct']:.1f}%→{t['max_share_pct']:.1f}%" for t in over)
+        tail = (
+            f"줄인 몫을 상한 안에 있는 원료에 나눠 재계산하면 판정은 '{status_ko(verified.status)}'입니다."
+            if pool else
+            "다만 상한에 걸린 원료가 조성의 전부라 비중만 바꿔서는 해결되지 않습니다 — "
+            "상한이 높은 원료를 더하거나 부향률을 낮추세요."
+        )
+        suggestions.append(f"상한 초과 원료를 줄이세요 — {parts}. {tail}")
+        suggestions.append(
+            f"조성을 그대로 두려면 부향률을 {load_ceiling:g}% 이하로 낮춰야 상한 안에 들어옵니다."
+        )
+    movable = [t for t in caution if t["reduction_pp"] >= 0.1]
+    if movable and not over:
+        parts = ", ".join(f"{t['name_ko']} {t['share_pct']:.1f}%→{t['max_share_pct']:.1f}%" for t in movable)
+        suggestions.append(
+            f"상한의 60%를 넘는 원료가 있습니다 — {parts}로 낮추면 감작 여유가 생깁니다 "
+            f"(현재 판정은 '{status_ko(formula.status)}')."
+        )
+    if not tight and headroom >= 40.0:
+        suggestions.append(
+            f"상한 여유가 {headroom:.1f}% 남아 있습니다 — 이 조성은 부향률 {load_ceiling:g}%까지 "
+            f"상한 안에 들어옵니다(권장 범위 {pt.load_min:g}–{pt.load_max:g}%는 별도로 지키세요)."
+        )
+
+    for flag in flags:
+        if flag["code"].endswith("_heavy"):
+            note = flag["note"]
+            _, hi = targets[note]
+            candidates = [r for r in formula.rows if r.note == note and r.status == "ok"]
+            donor = max(candidates, key=lambda r: r.share_pct) if candidates else None
+            text = f"{flag['detail_ko']} {flag['excess_pp']:g}%p만큼 다른 노트로 옮기는 것을 검토하세요"
+            if donor:
+                move = round(min(flag["excess_pp"], donor.share_pct * 0.6), 1)
+                text += (f" (예: {donor.name_ko} {donor.share_pct:.1f}%에서 {move:g}%p 감소 → "
+                         f"{max(0.0, donor.share_pct - move):.1f}%)")
+            suggestions.append(text + f" — 작업 범위 상단은 {hi:g}%입니다.")
+        elif flag["code"].endswith("_thin"):
+            note = flag["note"]
+            lo, _ = targets[note]
+            pool = [r for r in formula.rows if r.status == "ok" and r.note != note]
+            pool.sort(key=lambda r: r.share_pct, reverse=True)
+            text = f"{flag['detail_ko']} {flag['excess_pp']:g}%p 늘리는 것을 검토하세요"
+            if pool:
+                donor = pool[0]
+                move = round(min(flag["excess_pp"], donor.share_pct * 0.6), 1)
+                text += f" (예: {donor.name_ko}에서 {move:g}%p 감소 → 해당 노트로 이동)"
+            suggestions.append(text + f" — 작업 범위 하단은 {lo:g}%입니다.")
+        elif flag["code"] == "few_materials":
+            suggestions.append(flag["detail_ko"] + " 원료를 더하면 향조·노트를 나눠 설계할 수 있습니다.")
+        elif flag["code"] == "single_material":
+            suggestions.append(flag["detail_ko"] + " 한 원료가 절반을 넘으면 다른 노트가 눌립니다.")
+
+    if not flags and not tight:
+        suggestions.insert(0, "노트 균형과 안전 상한이 모두 작업 범위 안에 있습니다.")
+
+    return {
+        "note_share_pct": {n: round(v, 2) for n, v in shares.items()},
+        "targets_pct": {n: {"min": targets[n][0], "max": targets[n][1]} for n in mol_lib.NOTES},
+        "target_basis": "휴리스틱 — 공개 조향 관행을 요약한 작업 범위",
+        "flags": flags,
+        "tight_materials": tight,
+        "max_cap_ratio": round(worst_ratio, 3),
+        "headroom_pct": headroom,
+        "load_ceiling_pct": load_ceiling,
+        "recommended_load_pct": {"min": pt.load_min, "max": pt.load_max},
+        "verified_status_after_suggestions": verified.status,
+        "suggestions": suggestions,
+        "boundary_ko": (
+            "노트 작업 범위와 보완 제안은 공개 조향 관행을 요약한 휴리스틱입니다. "
+            "제안값은 같은 계량 모델로 재계산해 상한 이내임을 확인한 값이지만, "
+            "향의 좋음·지속시간·안전성 평가를 보장하지 않습니다."
+        ),
+    }
+
+
+def status_ko(status: str) -> str:
+    """Korean label for a verdict (ok / caution / over)."""
+    return {"ok": "적합", "caution": "주의", "over": "상한 초과"}.get(status, status)
+
+
+_status_ko = status_ko   # kept for callers written before 0.3.0
 
 
 def dilution_table(product_type: str, volume_ml: float = 50.0,

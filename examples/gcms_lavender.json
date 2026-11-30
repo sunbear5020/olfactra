@@ -1,0 +1,83 @@
+{
+ "label": "라벤더(Lavandula angustifolia) 꽃 정유 — 예시 조성",
+ "note": "gcms_lavender.csv와 같은 예시값입니다. 특정 시료의 실측값이 아니며 JSON 입력 경로를 재현하는 용도입니다.",
+ "basis": "area_pct",
+ "components": [
+  {
+   "name": "Linalool",
+   "cas": "78-70-6",
+   "cid": 6549,
+   "rt_min": 12.4,
+   "area_pct": 38.5
+  },
+  {
+   "name": "Linalyl acetate",
+   "cas": "115-95-7",
+   "cid": 8294,
+   "rt_min": 15.7,
+   "area_pct": 36.5
+  },
+  {
+   "name": "Lavandulyl acetate",
+   "cas": "25905-14-0",
+   "rt_min": 17.2,
+   "area_pct": 5.2
+  },
+  {
+   "name": "Terpinen-4-ol",
+   "cas": "562-74-3",
+   "cid": 11230,
+   "rt_min": 14.8,
+   "area_pct": 4.0
+  },
+  {
+   "name": "alpha-Terpineol",
+   "cas": "98-55-5",
+   "cid": 17100,
+   "rt_min": 16.1,
+   "area_pct": 2.8
+  },
+  {
+   "name": "Camphor",
+   "cas": "76-22-2",
+   "cid": 2537,
+   "rt_min": 13.6,
+   "area_pct": 3.4
+  },
+  {
+   "name": "Limonene",
+   "cas": "138-86-3",
+   "cid": 22311,
+   "rt_min": 10.15,
+   "area_pct": 1.4
+  },
+  {
+   "name": "1,8-Cineole",
+   "cas": "470-82-6",
+   "cid": 2758,
+   "rt_min": 10.6,
+   "area_pct": 2.0
+  },
+  {
+   "name": "beta-Caryophyllene",
+   "cas": "87-44-5",
+   "cid": 5281515,
+   "rt_min": 24.3,
+   "area_pct": 1.9
+  },
+  {
+   "name": "Geraniol",
+   "cas": "106-24-1",
+   "cid": 637566,
+   "rt_min": 18.9,
+   "area_pct": 1.9
+  },
+  {
+   "name": "Coumarin",
+   "cas": "91-64-5",
+   "cid": 323,
+   "rt_min": 25.1,
+   "area_pct": 0.4
+  }
+ ]
+}

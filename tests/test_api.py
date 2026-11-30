@@ -115,8 +115,8 @@ def test_library_csv_endpoint():
 # --------------------------------------------------------------------- v0.2.0
 def test_health_reports_the_schema_and_registry_size():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.2.0"
-    assert data["schema_version"] == "0.2.0"
+    assert data["version"] == "0.3.0"
+    assert data["schema_version"] == "0.3.0"
     assert data["indicators"] >= 12
 
 
@@ -161,7 +161,7 @@ def test_compare_endpoint_json_and_markdown():
               "accord": {"alpha-pinene": 60, "cedrol": 40}, "label": "EDP B"},
     }
     data = client.post("/api/compare", json=body).json()
-    assert data["schema_version"] == "0.2.0"
+    assert data["schema_version"] == "0.3.0"
     assert data["labels"] == {"a": "디퓨저 A", "b": "EDP B"}
     assert data["a"]["profile"]["headroom_pct"] > data["b"]["profile"]["headroom_pct"]
     assert data["summary"]
@@ -177,3 +177,45 @@ def test_compare_endpoint_rejects_bad_molecule():
         "b": {"accord": {"linalool": 100}},
     }
     assert client.post("/api/compare", json=body).status_code == 422
+
+
+# ------------------------------------------------------------------ v0.3.0 gcms
+def test_gcms_endpoint_with_components():
+    payload = {
+        "components": [
+            {"name": "Linalool", "area_pct": 40},
+            {"name": "Limonene", "area_pct": 30},
+            {"name": "Cedrol", "area_pct": 30},
+            {"name": "Elemol", "area_pct": 5},
+        ],
+        "product_type": "reed_diffuser",
+        "volume_ml": 100,
+        "load_pct": 20,
+    }
+    r = client.post("/api/gcms", json=payload)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["schema_version"] == "0.3.0"
+    assert data["coverage"]["components_matched"] == 3
+    assert data["coverage"]["components_unmatched"] == 1
+    assert data["safety"]["formula"]["status"] in ("ok", "caution", "over")
+    assert data["composition"]["families"]
+
+
+def test_gcms_endpoint_with_csv_text_and_markdown():
+    r = client.post("/api/gcms", params={"fmt": "md"},
+                    json={"csv": "Compound,Area %\nLinalyl acetate,30\nLinalool,70\n"})
+    assert r.status_code == 200
+    assert r.text.startswith("# OLFACTRA GC-MS 조성 분석")
+    assert "text/markdown" in r.headers["content-type"]
+
+
+def test_gcms_endpoint_rejects_empty_and_broken_input():
+    assert client.post("/api/gcms", json={}).status_code == 422
+    r = client.post("/api/gcms", json={"csv": "Compound,CAS\nLinalool,78-70-6\n"})
+    assert r.status_code == 422
+
+
+def test_gcms_examples_endpoint():
+    items = client.get("/api/gcms/examples").json()
+    assert {i["id"] for i in items} >= {"hinoki", "lavender"}

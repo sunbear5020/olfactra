@@ -20,7 +20,7 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from olfactra_core import (
-    __version__, atlas, compare, descriptors, exporter, molecule, provenance, recommender, studio,
+    __version__, atlas, compare, descriptors, exporter, gcms, molecule, provenance, recommender, studio,
 )
 
 app = FastAPI(
@@ -58,6 +58,19 @@ class FormulaSpec(BaseModel):
 class CompareRequest(BaseModel):
     a: FormulaSpec
     b: FormulaSpec
+
+
+class GcmsRequest(BaseModel):
+    """A chromatogram composition table, as pasted text or as parsed rows."""
+
+    csv: str | None = Field(None, description="CSV/TSV 표 텍스트 (첫 줄에 name·area_pct 열)")
+    components: list[dict] | None = Field(
+        None, description="[{'name': 'Linalool', 'cas': '78-70-6', 'area_pct': 33.5}, ...]"
+    )
+    label: str = Field("", description="시료 이름")
+    product_type: str = Field("edp", description="STUDIO 판정에 쓸 제품 유형")
+    volume_ml: float = Field(50.0, gt=0, le=5000)
+    load_pct: float | None = Field(None, gt=0, le=100)
 
 
 class FormulateRequest(BaseModel):
@@ -275,6 +288,38 @@ def compare_formulas(req: CompareRequest, fmt: str = Query("json", pattern="^(js
             headers={"Content-Disposition": 'attachment; filename="olfactra-compare.md"'},
         )
     return Response(json.dumps(result.as_dict(), ensure_ascii=False), media_type="application/json")
+
+
+@app.get("/api/gcms/examples")
+def gcms_examples() -> list[dict]:
+    """Bundled demo compositions (illustrative, not measured in this lab)."""
+    return gcms.examples()
+
+
+@app.post("/api/gcms")
+def gcms_analyze(req: GcmsRequest, fmt: str = Query("json", pattern="^(json|md)$")) -> Response:
+    """Match a GC-MS composition to the library, rebuild the blend, run the safety gate."""
+    if not req.csv and not req.components:
+        raise HTTPException(status_code=422, detail="csv 또는 components 중 하나가 필요합니다.")
+    try:
+        payload = req.csv if req.csv else {"components": req.components, "label": req.label}
+        analysis = gcms.analyze(
+            payload, product_type=req.product_type, volume_ml=req.volume_ml,
+            load_pct=req.load_pct, label=req.label,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if fmt == "md":
+        return PlainTextResponse(
+            exporter.gcms_report_markdown(analysis),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="olfactra-gcms.md"'},
+        )
+    return Response(
+        exporter.gcms_to_json(analysis),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="olfactra-gcms.json"'},
+    )
 
 
 @app.get("/api/library.csv", response_class=PlainTextResponse)

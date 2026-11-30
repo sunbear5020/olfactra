@@ -36,6 +36,7 @@
     id: { mood: null, season: null, space: null, style: null },
     studio: { product: "reed_diffuser", volume: 100, load: null, items: [], source: "" },
     compare: { accord: null, product: null, volume: 50, load: null },
+    gcms: { demo: null, product: "reed_diffuser", volume: 100, load: null, label: "", result: null },
     atlas: { q: "", cat: null, selected: null },
     mol: { selected: "alpha-pinene", family: null, cell: null }
   };
@@ -486,13 +487,14 @@
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
-    ["id", "studio", "atlas", "molecule", "method"].forEach(function (t) {
+    ["id", "studio", "gcms", "atlas", "molecule", "method"].forEach(function (t) {
       var panel = byId("panel-" + t);
       if (panel) panel.hidden = (t !== tab);
     });
     if (tab === "molecule") { requestAnimationFrame(drawMoleculeViews); }
     if (tab === "atlas") { requestAnimationFrame(function () { if (state.atlas.selected) scrollToDetail(); }); }
     if (tab === "studio") { requestAnimationFrame(renderCompare); }
+    if (tab === "gcms") { requestAnimationFrame(gcmsRender); }
     if (push !== false) {
       try { history.replaceState(null, "", "#" + tab); } catch (e) { /* file:// */ }
     }
@@ -790,6 +792,7 @@
       cbody.innerHTML = "";
       safety.className = "safety";
       safety.innerHTML = "<h4>안전 판정</h4><p>계산할 배합이 없습니다.</p>";
+      renderBalance(null);
       return;
     }
     summary.innerHTML = [
@@ -828,6 +831,8 @@
       (f.allergens.length ? '<p style="margin-bottom:8px">라벨 표시 대상 알레르겐(EU 기준 0.001% 이상): <b>' +
         esc(f.allergens.join(", ")) + "</b></p>" : "") +
       "<ul>" + f.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
+
+    renderBalance(f);
 
     var p = propProfile(f);
     var propHost = byId("studio-properties");
@@ -898,9 +903,9 @@
 
   function studioJson(f) {
     var bundle = {
-      schema_version: "0.2.0",
+      schema_version: "0.3.0",
       meta: {
-        project: "OLFACTRA", version: D.meta.version, schema_version: "0.2.0", license: "MIT",
+        project: "OLFACTRA", version: D.meta.version, schema_version: "0.3.0", license: "MIT",
         copyright: D.meta.copyright, generated: new Date().toISOString().slice(0, 10),
         science_boundary: D.meta.science_boundary, safety_boundary: D.meta.safety_boundary
       },
@@ -963,7 +968,7 @@
     var p = propProfile(f);
     var out = [];
     out.push("# OLFACTRA 배합 보고서 — " + f.pt.name_ko, "");
-    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `0.2.0` · MIT License");
+    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `0.3.0` · MIT License");
     out.push("- 생성일: " + new Date().toISOString().slice(0, 10));
     out.push("- 제형: **" + f.pt.name_ko + "** (" + f.pt.id + ") · " + fmt(f.vol) + " mL · 부향률 " +
       fmt(f.load) + "% (완성품 " + fmt(f.finishedLoad, 2) + "% w/w)");
@@ -1030,7 +1035,7 @@
     var pa = cmp.a.profile, pb = cmp.b.profile, d = cmp.deltas;
     var out = [];
     out.push("# OLFACTRA — 배합 비교 보고서", "",
-      "- 버전: **" + D.meta.version + "** · schema 0.2.0 · MIT",
+      "- 버전: **" + D.meta.version + "** · schema 0.3.0 · MIT",
       "- A: **" + cmp.a.label + "** — " + cmp.a.formula.pt.name_ko + " " + fmt(cmp.a.formula.vol) + " mL, 부향률 " + fmt(cmp.a.formula.load) + "%",
       "- B: **" + cmp.b.label + "** — " + cmp.b.formula.pt.name_ko + " " + fmt(cmp.b.formula.vol) + " mL, 부향률 " + fmt(cmp.b.formula.load) + "%",
       "", "## 1. 요약", "");
@@ -1206,7 +1211,7 @@
       download(base + ".md", compareMarkdown(cmp), "text/markdown;charset=utf-8");
     } else {
       download(base + ".json", JSON.stringify({
-        schema_version: "0.2.0",
+        schema_version: "0.3.0",
         labels: { a: cmp.a.label, b: cmp.b.label },
         a: { product_type: cmp.a.formula.pt.id, volume_ml: cmp.a.formula.vol, load_pct: cmp.a.formula.load,
              status: cmp.a.formula.status, profile: cmp.a.profile },
@@ -1667,6 +1672,794 @@
 
   function drawMoleculeViews() { drawMap(); drawMatrix(); }
 
+
+  /* ============================================================ BALANCE (v0.3) */
+  // Mirrors olfactra_core.studio.balance_diagnosis: note bands against heuristic
+  // working ranges, and ceiling fixes that are *recomputed* before they are shown.
+  function balanceTargets(exposure) {
+    var t = (D.gcms && D.gcms.note_targets) || {};
+    return t[exposure] || t.skin || { top: [15, 35], middle: [30, 50], base: [20, 40] };
+  }
+
+  function refitShares(f, changes) {
+    var items = f.rows.map(function (r) {
+      return { id: r.m.id, share: (changes && changes[r.m.id] != null) ? changes[r.m.id] : r.share };
+    });
+    return buildFormula(f.pt.id, f.vol, f.load, items);
+  }
+
+  function maxShareFor(f, id, targetRatio) {
+    var row = null;
+    f.rows.forEach(function (r) { if (r.m.id === id) row = r; });
+    if (!row) return 0;
+    function ratioAt(share) {
+      var probe = refitShares(f, (function () { var o = {}; o[id] = share; return o; })());
+      if (!probe) return 0;
+      var hit = null;
+      probe.rows.forEach(function (r) { if (r.m.id === id) hit = r; });
+      return hit ? hit.ratio : 0;
+    }
+    if (row.ratio <= targetRatio) return rounded(row.share);
+    var lo = 0, hi = row.share;
+    if (ratioAt(0) > targetRatio) return 0;
+    for (var i = 0; i < 30; i++) {
+      var mid = (lo + hi) / 2;
+      if (ratioAt(mid) <= targetRatio) lo = mid; else hi = mid;
+    }
+    var share = Math.round(lo * 10) / 10;
+    while (share > 0 && ratioAt(share) > targetRatio) share = Math.round((share - 0.1) * 10) / 10;
+    return Math.max(0, share);
+  }
+
+  function maxLoadFor(f) {
+    function worst(load) {
+      var probe = buildFormula(f.pt.id, f.vol, load, f.rows.map(function (r) { return { id: r.m.id, share: r.share }; }));
+      if (!probe) return 1e9;
+      return probe.rows.reduce(function (m, r) { return Math.max(m, r.ratio); }, 0);
+    }
+    if (worst(0.5) > 1) return 0.5;
+    if (worst(60) <= 1) return 60;
+    var lo = 0.5, hi = 60;
+    for (var i = 0; i < 30; i++) {
+      var mid = (lo + hi) / 2;
+      if (worst(mid) <= 1) lo = mid; else hi = mid;
+    }
+    return Math.round(lo * 10) / 10;
+  }
+
+  function balanceDiagnosis(f) {
+    var targets = balanceTargets(f.pt.exposure);
+    var share = {
+      top: (f.balance.top || 0) * 100,
+      middle: (f.balance.middle || 0) * 100,
+      base: (f.balance.base || 0) * 100
+    };
+    var flags = [];
+    NOTES.forEach(function (n) {
+      var lo = targets[n.id][0], hi = targets[n.id][1], v = share[n.id];
+      if (v > hi + 0.5) flags.push({ code: n.id + "_heavy", note: n.id, excess: v - hi,
+        detail: n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%를 넘습니다." });
+      else if (v < lo - 0.5) flags.push({ code: n.id + "_thin", note: n.id, excess: lo - v,
+        detail: n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%에 못 미칩니다." });
+    });
+    var minMaterials = (D.gcms && D.gcms.min_materials) || 3;
+    if (f.rows.length < minMaterials) {
+      flags.push({ code: "few_materials", detail: "원료가 " + f.rows.length + "종입니다 — 노트 피라미드를 읽으려면 최소 " + minMaterials + "종이 필요합니다." });
+    }
+    var biggest = null;
+    f.rows.forEach(function (r) { if (!biggest || r.share > biggest.share) biggest = r; });
+    var singleWarn = (D.gcms && D.gcms.single_material_share_warn) || 50;
+    if (biggest && biggest.share >= singleWarn) {
+      flags.push({ code: "single_material", detail: biggest.m.name_ko + " 한 종이 농축액의 " + fmt(biggest.share, 1) + "%를 차지합니다." });
+    }
+
+    var tight = [], caps = {}, deficit = 0;
+    f.rows.slice().sort(function (a, b) { return b.ratio - a.ratio; }).forEach(function (r) {
+      if (r.status === "ok") return;
+      var cap = maxShareFor(f, r.m.id, r.status === "over" ? 1.0 : 0.6);
+      caps[r.m.id] = cap;
+      deficit += Math.max(0, r.share - cap);
+      tight.push({ id: r.m.id, name: r.m.name_ko, status: r.status, cap: cap, share: r.share,
+        reduction: rounded(r.share - cap), ratio: r.ratio });
+    });
+    var pool = f.rows.filter(function (r) { return caps[r.m.id] == null; });
+    var verified = f;
+    if (tight.length) {
+      var changes = {};
+      f.rows.forEach(function (r) { if (caps[r.m.id] != null) changes[r.m.id] = caps[r.m.id]; });
+      if (deficit > 0 && pool.length) {
+        var poolTotal = pool.reduce(function (s, r) { return s + r.share; }, 0);
+        pool.forEach(function (r) { changes[r.m.id] = r.share + deficit * r.share / poolTotal; });
+      }
+      verified = refitShares(f, changes) || f;
+    }
+
+    var worstRatio = f.rows.reduce(function (m, r) { return Math.max(m, r.ratio); }, 0);
+    var headroom = rounded(Math.max(0, 1 - worstRatio) * 1000) / 10;
+    var loadCeiling = maxLoadFor(f);
+    var suggestions = [];
+    var over = tight.filter(function (t) { return t.status === "over"; });
+    var caution = tight.filter(function (t) { return t.status === "caution" && t.reduction >= 0.1; });
+    if (over.length) {
+      var parts = over.map(function (t) { return t.name + " " + fmt(t.share, 1) + "%→" + fmt(t.cap, 1) + "%"; }).join(", ");
+      suggestions.push("상한 초과 원료를 줄이세요 — " + parts + ". " +
+        (pool.length
+          ? "줄인 몫을 상한 안에 있는 원료에 나눠 재계산하면 판정은 '" + statusKo(verified.status) + "'입니다."
+          : "다만 상한에 걸린 원료가 조성의 전부라 비중만 바꿔서는 해결되지 않습니다 — 상한이 높은 원료를 더하거나 부향률을 낮추세요."));
+      suggestions.push("조성을 그대로 두려면 부향률을 " + fmt(loadCeiling) + "% 이하로 낮춰야 상한 안에 들어옵니다.");
+    }
+    if (caution.length && !over.length) {
+      suggestions.push("상한의 60%를 넘는 원료가 있습니다 — " +
+        caution.map(function (t) { return t.name + " " + fmt(t.share, 1) + "%→" + fmt(t.cap, 1) + "%"; }).join(", ") +
+        "로 낮추면 감작 여유가 생깁니다 (현재 판정은 '" + statusKo(f.status) + "').");
+    }
+    if (!tight.length && headroom >= 40) {
+      suggestions.push("상한 여유가 " + fmt(headroom, 1) + "% 남아 있습니다 — 이 조성은 부향률 " + fmt(loadCeiling) +
+        "%까지 상한 안에 들어옵니다(권장 범위 " + fmt(f.pt.load_min) + "–" + fmt(f.pt.load_max) + "%는 별도로 지키세요).");
+    }
+    flags.forEach(function (fl) {
+      if (/_heavy$/.test(fl.code)) {
+        var note = fl.note;
+        var donor = null;
+        f.rows.forEach(function (r) { if (r.m.note === note && r.status === "ok" && (!donor || r.share > donor.share)) donor = r; });
+        var text = fl.detail + " " + fmt(fl.excess, 1) + "%p만큼 다른 노트로 옮기는 것을 검토하세요";
+        if (donor) {
+          var move = rounded(Math.min(fl.excess, donor.share * 0.6));
+          text += " (예: " + donor.m.name_ko + " " + fmt(donor.share, 1) + "%에서 " + fmt(move, 1) + "%p 감소 → " +
+            fmt(Math.max(0, donor.share - move), 1) + "%)";
+        }
+        suggestions.push(text + " — 작업 범위 상단은 " + fmt(targets[note][1]) + "%입니다.");
+      } else if (/_thin$/.test(fl.code)) {
+        var lo = targets[fl.note][0];
+        var donor2 = null;
+        f.rows.forEach(function (r) { if (r.m.note !== fl.note && r.status === "ok" && (!donor2 || r.share > donor2.share)) donor2 = r; });
+        var text2 = fl.detail + " " + fmt(fl.excess, 1) + "%p 늘리는 것을 검토하세요";
+        if (donor2) {
+          var move2 = rounded(Math.min(fl.excess, donor2.share * 0.6));
+          text2 += " (예: " + donor2.m.name_ko + "에서 " + fmt(move2, 1) + "%p 감소 → 해당 노트로 이동)";
+        }
+        suggestions.push(text2 + " — 작업 범위 하단은 " + fmt(lo) + "%입니다.");
+      } else if (fl.code === "few_materials") {
+        suggestions.push(fl.detail + " 원료를 더하면 향조·노트를 나눠 설계할 수 있습니다.");
+      } else if (fl.code === "single_material") {
+        suggestions.push(fl.detail + " 한 원료가 절반을 넘으면 다른 노트가 눌립니다.");
+      }
+    });
+    if (!flags.length && !tight.length) suggestions.unshift("노트 균형과 안전 상한이 모두 작업 범위 안에 있습니다.");
+
+    return {
+      note_share_pct: { top: rounded(share.top), middle: rounded(share.middle), base: rounded(share.base) },
+      targets: targets, flags: flags, tight: tight, headroom: headroom,
+      load_ceiling: loadCeiling, verified_status: verified.status, suggestions: suggestions,
+      boundary: "노트 작업 범위와 보완 제안은 공개 조향 관행을 요약한 휴리스틱입니다. 제안값은 같은 계량 모델로 " +
+        "재계산해 상한 이내임을 확인한 값이지만, 향의 좋음·지속시간·안전성 평가를 보장하지 않습니다."
+    };
+  }
+
+  function renderBalance(f) {
+    var host = byId("studio-balance");
+    if (!host) return;
+    if (!f) { host.innerHTML = ""; return; }
+    var d = balanceDiagnosis(f);
+    var bands = NOTES.map(function (n) {
+      var v = d.note_share_pct[n.id], lo = d.targets[n.id][0], hi = d.targets[n.id][1];
+      var state = (v > hi + 0.5) ? "과다" : (v < lo - 0.5 ? "부족" : "범위 안");
+      var cls = (v > hi + 0.5) ? "over" : (v < lo - 0.5 ? "caution" : "ok");
+      return '<div class="note-row">' +
+        '<span class="note-name">' + esc(n.label) + "</span>" +
+        '<span class="note-track" title="작업 범위 ' + fmt(lo) + "–" + fmt(hi) + '%">' +
+        '<span class="note-band" style="left:' + fmt(lo, 1) + '%;width:' + fmt(hi - lo, 1) + '%"></span>' +
+        '<span class="note-dot ' + cls + '" style="left:' + Math.max(0, Math.min(100, v)) + '%"></span></span>' +
+        '<span class="note-val">' + fmt(v, 1) + '% <em>' + state + "</em></span></div>";
+    }).join("");
+    host.innerHTML = "<h4>노트 균형 진단 <span class=\"tag-heuristic\">휴리스틱</span></h4>" +
+      '<div class="note-bars">' + bands + "</div>" +
+      '<p class="balance-meta">이 조성으로 상한을 지키는 최대 부향률 <b>' + fmt(d.load_ceiling) + "%</b> · " +
+      "상한 여유 <b>" + fmt(d.headroom, 1) + "%</b>" +
+      (d.verified_status !== f.status ? " · 제안 반영 시 판정 <b>" + statusKo(d.verified_status) + "</b>" : "") + "</p>" +
+      "<ul>" + d.suggestions.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" +
+      '<p class="tiny-note">' + esc(d.boundary) + "</p>";
+  }
+
+  /* ============================================================== GCMS (v0.3) */
+  var G = D.gcms || null;
+
+  function normKey(text) {
+    var s = String(text == null ? "" : text).trim().toLowerCase();
+    s = s.replace(/（/g, "(").replace(/）/g, ")").replace(/［/g, "[").replace(/］/g, "]");
+    s = s.replace(/[\[\]()]/g, " ");
+    s = s.replace(/\s+/g, " ").trim();
+    return s.replace(/\s*%\s*$/, "").trim();
+  }
+
+  function normName(text) {
+    var s = String(text == null ? "" : text).trim().toLowerCase();
+    s = s.replace(/α/g, " alpha ").replace(/β/g, " beta ").replace(/γ/g, " gamma ")
+         .replace(/δ/g, " delta ").replace(/ε/g, " epsilon ").replace(/ω/g, " omega ");
+    s = s.replace(/[–—−]/g, "-").replace(/’/g, "'");
+    var stereo = /^(?:\(\s*(?:\d+)?[rs]\s*\)|\(?[+\-±]\)?|dl|d|l|rac)-\s*/i;
+    for (var i = 0; i < 3; i++) {
+      var next = s.replace(stereo, "");
+      if (next === s) break;
+      s = next;
+    }
+    s = s.replace(/[^0-9a-z가-힣]+/g, " ");
+    return s.replace(/\s+/g, " ").trim();
+  }
+
+  function gcmsNumber(text) {
+    if (text == null) return null;
+    var s = String(text).replace(/\u00a0/g, " ").replace(/%/g, "").replace(/\s/g, "");
+    var m = s.match(/[-+]?\d+(?:[.,]\d+)?/);
+    if (!m) return null;
+    var raw = m[0];
+    if (raw.indexOf(",") >= 0 && raw.indexOf(".") < 0) {
+      var parts = raw.split(",");
+      raw = parts[1].length <= 3 ? parts[0] + "." + parts[1] : raw.replace(/,/g, "");
+    }
+    var v = parseFloat(raw);
+    return isNaN(v) ? null : v;
+  }
+
+  function gcmsDetectDelimiter(header) {
+    var counts = { ",": 0, ";": 0, "\t": 0 };
+    Object.keys(counts).forEach(function (k) {
+      counts[k] = header.split(k).length - 1;
+    });
+    var best = ",";
+    Object.keys(counts).forEach(function (k) { if (counts[k] > counts[best]) best = k; });
+    if (counts[best]) return best;
+    return /\s{2,}/.test(header) ? "multi" : ",";
+  }
+
+  function gcmsSplitRow(line, delim) {
+    if (delim === "multi") {
+      return line.trim().split(/\s{2,}/).map(function (x) { return x.trim(); });
+    }
+    var out = [], cur = "", inQ = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line.charAt(i);
+      if (inQ) {
+        if (ch === '"') {
+          if (line.charAt(i + 1) === '"') { cur += '"'; i++; } else { inQ = false; }
+        } else { cur += ch; }
+      } else if (ch === '"') { inQ = true; }
+      else if (ch === delim) { out.push(cur); cur = ""; }
+      else { cur += ch; }
+    }
+    out.push(cur);
+    return out.map(function (x) { return x.trim(); });
+  }
+
+  function gcmsHeaderMap(cells) {
+    var map = {}, aliases = (G && G.aliases) || {};
+    cells.forEach(function (cell, i) {
+      var field = aliases[normKey(cell)];
+      if (!field) return;
+      for (var k in map) { if (map[k] === field) return; }
+      map[i] = field;
+    });
+    return map;
+  }
+
+  function gcmsIndexes(map) {
+    var out = { name: null, area: null, conc: null, cas: null, cid: null, rt: null };
+    Object.keys(map).forEach(function (i) {
+      var f = map[i];
+      if (f === "name") out.name = Number(i);
+      else if (f === "area_pct") out.area = Number(i);
+      else if (f === "concentration_pct") out.conc = Number(i);
+      else if (f === "cas") out.cas = Number(i);
+      else if (f === "cid") out.cid = Number(i);
+      else if (f === "rt_min") out.rt = Number(i);
+    });
+    return out;
+  }
+
+  function gcmsParse(text) {
+    var lines = String(text || "").replace(/^\ufeff/, "").split(/\r?\n/);
+    var metadata = [], notes = [], headerIdx = -1, delim = ",", cells = [], map = null;
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].trim();
+      if (!s) continue;
+      if (s.charAt(0) === "#") { metadata.push(s.replace(/^#+/, "").trim()); continue; }
+      var d = gcmsDetectDelimiter(s);
+      var row = gcmsSplitRow(s, d);
+      var m = gcmsHeaderMap(row);
+      var idx = gcmsIndexes(m);
+      if (idx.name != null && (idx.area != null || idx.conc != null)) {
+        headerIdx = i; delim = d; cells = row; map = idx;
+        break;
+      }
+      if (row.length > 1) notes.push((i + 1) + "행은 머리글로 읽지 않았습니다: " + row.slice(0, 4).join(" | "));
+    }
+    if (headerIdx < 0) throw new Error("성분명 열과 조성(%) 열을 찾지 못했습니다. 첫 줄에 name/compound(또는 성분명)와 area_pct/percent(또는 함량 %) 열이 있어야 합니다.");
+    var valueIdx = map.area != null ? map.area : map.conc;
+    var basis = map.area != null ? "area_pct" : "concentration_pct";
+    var components = [];
+    for (var j = headerIdx + 1; j < lines.length; j++) {
+      var line = lines[j];
+      if (!line || !line.trim() || line.trim().charAt(0) === "#") continue;
+      var row2 = gcmsSplitRow(line, delim);
+      if (row2.length <= map.name) { notes.push((j + 1) + "행: 열 수가 부족해 건너뛰었습니다."); continue; }
+      var name = row2[map.name].trim();
+      if (!name) continue;
+      var norm = normName(name);
+      if (["total", "total ion", "sum", "합계", "총계", "합"].indexOf(norm) >= 0) {
+        notes.push((j + 1) + "행 합계 표기는 성분으로 세지 않았습니다: " + name);
+        continue;
+      }
+      var value = gcmsNumber(row2[valueIdx]);
+      if (value == null) { notes.push((j + 1) + "행 '" + name + "': 조성 값을 읽지 못해 제외했습니다."); continue; }
+      if (value <= 0) { notes.push((j + 1) + "행 '" + name + "': 조성 " + value + "%는 0 이하라 제외했습니다."); continue; }
+      components.push({
+        name: name, raw_name: name, value: value, basis: basis,
+        cas: (map.cas != null && row2[map.cas]) ? row2[map.cas].trim() : null,
+        cid: (map.cid != null && row2[map.cid]) ? (function () {
+          var v = gcmsNumber(row2[map.cid]); return (v != null && v === Math.floor(v)) ? v : null;
+        })() : null,
+        rt: (map.rt != null) ? gcmsNumber(row2[map.rt]) : null,
+        row: j + 1
+      });
+    }
+    if (!components.length) throw new Error("성분 행을 하나도 읽지 못했습니다 (성분명·조성 값을 확인하세요).");
+    var total = components.reduce(function (sum, c) { return sum + c.value; }, 0);
+    if (Math.abs(total - 100) > 2) {
+      notes.push("입력 조성 합계가 " + fmt(total, 2) + "%입니다 — 재구성에서는 매칭된 성분끼리 100%로 다시 정규화합니다.");
+    }
+    return { components: components, basis: basis, metadata: metadata, notes: notes,
+             columns: cells.join(" | "), total: total };
+  }
+
+  function gcmsMatch(c) {
+    if (c.cid != null && G && G.cid_index[String(c.cid)]) {
+      return { id: G.cid_index[String(c.cid)], method: "cid", methodLabel: "CID 일치", identity: "measured" };
+    }
+    var casKey = c.cas ? c.cas.replace(/[^0-9]/g, "") : "";
+    if (casKey.length >= 5 && G && G.cas_index[casKey]) {
+      return { id: G.cas_index[casKey], method: "cas", methodLabel: "CAS 일치", identity: "measured" };
+    }
+    var hit = G && G.name_index[normName(c.name)];
+    if (hit) {
+      return { id: hit.id, method: hit.method, methodLabel: hit.method === "synonym" ? "동의어 일치" : "이름 일치",
+               identity: "derived", note_ko: hit.note_ko || "" };
+    }
+    var reason = "라이브러리에 없는 성분";
+    if (c.cid != null) reason += " (CID " + c.cid + "도 없음)";
+    if (c.cas) reason += " (CAS " + c.cas + "도 없음)";
+    return { id: null, method: "none", methodLabel: "미매칭", reason: reason };
+  }
+
+  function gcmsAnalyze(matches, dataset, product, volume, loadPct) {
+    var totalValue = dataset.components.reduce(function (s, c) { return s + c.value; }, 0) || 1;
+    var matched = matches.filter(function (m) { return m.id; });
+    var matchedValue = matched.reduce(function (s, m) { return s + m.component.value; }, 0);
+    var byMethod = {};
+    matched.forEach(function (m) { byMethod[m.method] = (byMethod[m.method] || 0) + 1; });
+    var shares = {};
+    matched.forEach(function (m) { shares[m.id] = (shares[m.id] || 0) + m.component.value; });
+    var sum = Object.keys(shares).reduce(function (s, k) { return s + shares[k]; }, 0) || 1;
+    var normalised = {};
+    Object.keys(shares).forEach(function (k) { normalised[k] = Math.round(shares[k] / sum * 1000000) / 10000; });
+
+    var coverage = {
+      total: matches.length,
+      matched: matched.length,
+      unmatched: matches.length - matched.length,
+      countPct: matches.length ? Math.round(1000 * matched.length / matches.length) / 10 : 0,
+      inputTotal: Math.round(totalValue * 1000) / 1000,
+      matchedArea: Math.round(1000 * matchedValue / totalValue) / 10,
+      unmatchedArea: Math.round(1000 * (totalValue - matchedValue) / totalValue) / 10,
+      measured: matched.filter(function (m) { return m.identity === "measured"; }).length,
+      derived: matched.filter(function (m) { return m.identity === "derived"; }).length,
+      byMethod: byMethod
+    };
+
+    var items = Object.keys(normalised).map(function (id) { return { id: id, share: normalised[id] }; });
+    var f = items.length ? buildFormula(product, volume, loadPct, items) : null;
+    var composition = { materials: items.length, families: [], notes: {}, volatility: 0, profile: null, prior: null };
+    if (f) {
+      var index = {}, indexTotal = 0;
+      FAMILIES.forEach(function (fam) { index[fam.id] = 0; });
+      var noteShare = { top: 0, middle: 0, base: 0 }, vol = 0;
+      items.forEach(function (it) {
+        var m = MOL[it.id]; if (!m) return;
+        var frac = normalised[it.id] / 100;
+        FAMILIES.forEach(function (fam) { index[fam.id] += frac * (m.families[fam.id] || 0); });
+        noteShare[m.note] += frac;
+        vol += frac * (m.volatility || 0);
+      });
+      FAMILIES.forEach(function (fam) { indexTotal += index[fam.id]; });
+      composition.families = FAMILIES.map(function (fam) {
+        return { id: fam.id, label: fam.label, index: index[fam.id],
+                 relative: indexTotal ? Math.round(index[fam.id] / indexTotal * 1000) / 10 : 0 };
+      }).sort(function (a, b) { return b.index - a.index; });
+      composition.notes = {
+        top: Math.round(noteShare.top * 1000) / 10,
+        middle: Math.round(noteShare.middle * 1000) / 10,
+        base: Math.round(noteShare.base * 1000) / 10
+      };
+      composition.volatility = Math.round(vol * 1000) / 1000;
+      composition.profile = propProfile(f);
+      composition.prior = hedonicPrior(items.map(function (i) { return { id: i.id, share: normalised[i.id] }; })
+        .reduce(function (o, x) { o[x.id] = x.share; return o; }, {}));
+    }
+    var warnings = [];
+    if (dataset.basis === "area_pct") {
+      warnings.push("면적%는 검출기 응답 기준입니다 — response factor를 적용하지 않으면 질량 조성과 다를 수 있고, 같은 시료라도 컬럼·검출기 조건에 따라 값이 달라집니다.");
+    }
+    if (!matched.length) {
+      warnings.push("라이브러리와 일치하는 성분이 없습니다 — 조성 재구성과 안전 게이트는 계산하지 않았습니다.");
+    } else if (coverage.matchedArea < ((G && G.partial_coverage_pct) || 50)) {
+      warnings.push("매칭 면적이 " + fmt(coverage.matchedArea, 1) + "%로 50% 미만입니다 — 재구성된 향조·노트는 시료의 일부만 반영합니다.");
+    }
+    if (Math.abs(totalValue - 100) > 2) warnings.push("입력 조성 합계가 " + fmt(totalValue, 2) + "%입니다(100%가 아님).");
+    if (f) warnings = warnings.concat(f.warnings);
+
+    return {
+      dataset: dataset, matches: matches, coverage: coverage, shares: normalised,
+      formula: f, composition: composition, warnings: warnings,
+      diagnosis: f ? balanceDiagnosis(f) : null,
+      product: product, volume: volume, load: f ? f.load : (loadPct == null ? PRODUCT[product].load_default : loadPct)
+    };
+  }
+
+  function gcmsRun() {
+    var ta = byId("gcms-text");
+    var text = ta ? ta.value : "";
+    if (!text.trim()) {
+      gcmsError("조성표가 비어 있습니다 — 데모를 불러오거나 CSV를 붙여넣으세요.");
+      return;
+    }
+    var dataset;
+    try {
+      dataset = gcmsParse(text);
+    } catch (e) {
+      gcmsError(e.message || String(e));
+      return;
+    }
+    var product = state.gcms.product;
+    var matches = dataset.components.map(function (c) { return { component: c, match: gcmsMatch(c) }; })
+      .map(function (x) { var o = x.match; o.component = x.component; return o; });
+    applyGcmsResult(gcmsAnalyze(matches, dataset, product, state.gcms.volume, state.gcms.load));
+  }
+
+  function applyGcmsResult(res) {
+    state.gcms.result = res;
+    var ds = res.dataset;
+    var label = "";
+    ds.metadata.forEach(function (m) { if (/^dataset\s*:/i.test(m) && !label) label = m.split(":").slice(1).join(":").trim(); });
+    state.gcms.label = label || "붙여넣은 조성표";
+    gcmsRender();
+  }
+
+  function gcmsError(msg) {
+    var summary = byId("gcms-summary");
+    if (summary) summary.innerHTML = '<div class="gcms-error">' + esc(msg) + "</div>";
+    state.gcms.result = null;
+    var tbody = $("#gcms-table tbody");
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="placeholder">조성표를 읽지 못했습니다.</td></tr>';
+  }
+
+  function gcmsRender() {
+    var res = state.gcms.result;
+    var summary = byId("gcms-summary");
+    var tbody = $("#gcms-table tbody");
+    var unmatched = byId("gcms-unmatched");
+    var famHost = byId("gcms-families");
+    var noteHost = byId("gcms-notes");
+    var safety = byId("gcms-safety");
+    if (!summary) return;
+    if (!res) {
+      summary.innerHTML = "";
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr>';
+      if (unmatched) unmatched.innerHTML = "";
+      if (famHost) famHost.innerHTML = "";
+      if (noteHost) noteHost.innerHTML = "";
+      if (safety) { safety.className = "safety"; safety.innerHTML = ""; }
+      return;
+    }
+    var cov = res.coverage;
+    summary.innerHTML = [
+      ["성분", fmt(cov.total), "개"],
+      ["매칭", fmt(cov.matched) + " (" + fmt(cov.countPct, 1) + "%)", "개"],
+      ["매칭 면적", fmt(cov.matchedArea, 1), "%"],
+      ["미매칭", fmt(cov.unmatched), "개"],
+      ["재구성 원료", fmt(res.composition.materials), "종"],
+      ["판정", res.formula ? statusKo(res.formula.status) : "—", ""]
+    ].map(function (row) {
+      return '<div class="stat"><div class="k">' + esc(row[0]) + '</div><div class="v">' + esc(row[1]) +
+        (row[2] ? '<span class="u">' + esc(row[2]) + "</span>" : "") + "</div></div>";
+    }).join("") +
+      '<p class="hint mono">' + esc(res.dataset.basis === "area_pct" ? "기준: 피크 면적 % (검출기 응답)" : "기준: 농도 %") +
+      " · 입력 합계 " + fmt(res.dataset.total, 2) + "% · " + esc(state.gcms.label || "") + "</p>";
+
+    if (tbody) {
+      tbody.innerHTML = res.matches.map(function (m) {
+        var c = m.component;
+        var mol = m.id ? MOL[m.id] : null;
+        return "<tr><td><b>" + esc(c.name) + "</b>" + (c.rt != null ? '<br><span class="mono" style="color:var(--muted)">RT ' + fmt(c.rt, 2) + "</span>" : "") + "</td>" +
+          "<td>" + esc(c.cas || "—") + '</td><td class="num">' + fmt(c.value, 2) + "</td>" +
+          "<td>" + (mol ? "<b>" + esc(mol.name_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(mol.name) + "</span>" : "—") + "</td>" +
+          "<td>" + (m.id ? '<span class="method-pill">' + esc(m.methodLabel) + "</span>" +
+            ' <span class="tag-evidence">' + (m.identity === "measured" ? "측정 동정" : "유도 동정") + "</span>"
+            : '<span class="method-pill none">미매칭</span>') + "</td>" +
+          "<td>" + (mol ? esc(NOTE_LABEL[mol.note]) : "—") + "</td></tr>";
+      }).join("");
+    }
+
+    if (unmatched) {
+      var um = res.matches.filter(function (m) { return !m.id; });
+      unmatched.innerHTML = um.length
+        ? "<h4>미매칭 성분 (계산에서 제외)</h4><ul class=\"unmatched-list\">" + um.map(function (m) {
+            return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(m.reason) + "</li>";
+          }).join("") + "</ul><p class=\"tiny-note\">라이브러리에 없는 피크는 비슷한 분자로 대체하지 않고 그대로 남깁니다.</p>"
+        : '<p class="tiny-note">모든 성분이 라이브러리와 일치했습니다.</p>';
+    }
+
+    if (famHost) {
+      famHost.innerHTML = res.formula ? "<h4>향조 벡터 (휴리스틱 가중합)</h4>" + res.composition.families.slice(0, 8).map(function (f) {
+        return '<div class="fam-row"><span class="fam-name">' + esc(f.label) + "</span>" +
+          '<span class="fam-track"><span class="fam-fill" style="width:' + Math.min(100, f.relative) + '%;background:' + (FAM_COLOR[f.id] || "#8B6F3E") + '"></span></span>' +
+          '<span class="fam-val">' + fmt(f.relative, 1) + "%</span></div>";
+      }).join("") : "";
+    }
+
+    if (noteHost) {
+      noteHost.innerHTML = res.formula
+        ? "<h4>노트 분포 · 평균 휘발성 " + fmt(res.composition.volatility, 3) + "</h4>" +
+          NOTES.map(function (n) {
+            var v = res.composition.notes[n.id] || 0;
+            return '<div class="fam-row"><span class="fam-name">' + esc(n.label) + "</span>" +
+              '<span class="fam-track"><span class="fam-fill" style="width:' + Math.min(100, v) + '%;background:var(--ink)"></span></span>' +
+              '<span class="fam-val">' + fmt(v, 1) + "%</span></div>";
+          }).join("")
+        : "";
+    }
+
+    if (safety) {
+      if (!res.formula) {
+        safety.className = "safety";
+        safety.innerHTML = "<h4>안전 게이트</h4><ul>" + res.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
+      } else {
+        var f = res.formula, d = res.diagnosis;
+        safety.className = "safety" + (f.status === "ok" ? " clean" : "");
+        safety.innerHTML = "<h4>안전 판정 · " + statusKo(f.status) + " <span class=\"tag-heuristic\">휴리스틱</span></h4>" +
+          '<p style="margin-bottom:8px">' + esc(f.pt.name_ko) + " " + fmt(f.vol) + " mL · 부향률 " + fmt(f.load) +
+          "% (완성품 " + fmt(f.finishedLoad, 2) + "% w/w) · 최대 상한 사용률 " + fmt(d.tight.length ? Math.max.apply(null, d.tight.map(function (t) { return t.ratio; })) * 100 : (1 - d.headroom / 100) * 100, 0) +
+          "% · 여유 " + fmt(d.headroom, 1) + "%</p>" +
+          (f.allergens.length ? '<p style="margin-bottom:8px">라벨 표시 대상 알레르겐: <b>' + esc(f.allergens.join(", ")) + "</b></p>" : "") +
+          "<ul>" + res.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") +
+          d.suggestions.map(function (s) { return '<li class="suggestion">→ ' + esc(s) + "</li>"; }).join("") + "</ul>";
+      }
+    }
+  }
+
+  function gcmsToStudio() {
+    var res = state.gcms.result;
+    if (!res || !res.formula) {
+      gcmsError("매칭된 성분이 없어 STUDIO로 보낼 배합이 없습니다.");
+      return;
+    }
+    state.studio.product = res.formula.pt.id;
+    state.studio.volume = res.formula.vol;
+    state.studio.load = res.formula.load;
+    state.studio.items = Object.keys(res.shares).map(function (id) {
+      return { id: id, share: Math.round(res.shares[id] * 10) / 10 };
+    });
+    state.studio.source = "GC-MS: " + (state.gcms.label || "조성표");
+    renderStudio();
+    saveStudio();
+    setTab("studio");
+  }
+
+  function gcmsMarkdown() {
+    var res = state.gcms.result;
+    if (!res) return;
+    var ds = res.dataset, cov = res.coverage, f = res.formula, d = res.diagnosis;
+    var out = [];
+    out.push("# OLFACTRA GC-MS 조성 분석 — " + (state.gcms.label || "시료"), "");
+    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `0.3.0` · MIT License");
+    out.push("- 조성 기준: **" + (ds.basis === "area_pct" ? "피크 면적 % (검출기 응답 기준)" : "농도 %") + "** · 성분 " + cov.total + "종 · 입력 합계 " + fmt(ds.total, 2) + "%");
+    out.push("- STUDIO 판정 기준: " + (f ? f.pt.name_ko + " " + fmt(f.vol) + " mL · 부향률 " + fmt(f.load) + "%" : "—"), "");
+    out.push("> 이 보고서는 입력 조성표를 공개 분자 라이브러리와 매칭해 **후보 조성**을 재구성한 것입니다. 혼합물의 냄새를 예측하지 않으며, 관능평가·GC-MS 재분석·안전성 평가를 대체하지 않습니다.", "");
+    if (ds.metadata.length) {
+      out.push("### 입력 메모", "");
+      ds.metadata.forEach(function (m) { out.push("- " + m); });
+      out.push("");
+    }
+    out.push("## 1. 매칭 커버리지", "", "| 항목 | 값 |", "| --- | ---: |",
+      "| 성분 수 | " + cov.total + " |",
+      "| 매칭 성분 | " + cov.matched + " (" + fmt(cov.countPct, 1) + "%) |",
+      "| 미매칭 성분 | " + cov.unmatched + " |",
+      "| 매칭 면적 | " + fmt(cov.matchedArea, 1) + "% |",
+      "| 미매칭 면적 | " + fmt(cov.unmatchedArea, 1) + "% |",
+      "| 동정 근거 | CID/CAS(측정) " + cov.measured + " · 이름(유도) " + cov.derived + " |", "");
+    out.push("## 2. 성분별 매칭", "", "| # | 성분 | CAS | 면적/농도 % | 매칭 분자 | 방법 | 노트 |", "| ---: | --- | --- | ---: | --- | --- | --- |");
+    res.matches.forEach(function (m, i) {
+      var mol = m.id ? MOL[m.id] : null;
+      out.push("| " + (i + 1) + " | " + m.component.name + " | " + (m.component.cas || "—") + " | " +
+        fmt(m.component.value, 2) + " | " + (mol ? mol.name_ko + " (" + mol.name + ")" : "—") + " | " +
+        m.methodLabel + " | " + (mol ? NOTE_LABEL[mol.note] : "—") + " |");
+    });
+    out.push("");
+    var um = res.matches.filter(function (m) { return !m.id; });
+    if (um.length) {
+      out.push("### 미매칭 성분 (계산에서 제외)", "", "| 성분 | CAS | 면적/농도 % | 사유 |", "| --- | --- | ---: | --- |");
+      um.forEach(function (m) {
+        out.push("| " + m.component.name + " | " + (m.component.cas || "—") + " | " + fmt(m.component.value, 2) + " | " + m.reason + " |");
+      });
+      out.push("");
+    }
+    out.push("## 3. 조성 재구성", "");
+    if (f) {
+      out.push("기준: 매칭된 성분의 면적%를 100%로 재정규화 · 원료 " + res.composition.materials + "종", "",
+        "### 향조 벡터 (휴리스틱 가중합)", "", "| 향조 | 지수 | 상대 비중 % |", "| --- | ---: | ---: |");
+      res.composition.families.slice(0, 8).forEach(function (x) {
+        out.push("| " + x.label + " | " + fmt(x.index, 3) + " | " + fmt(x.relative, 1) + " |");
+      });
+      out.push("", "### 노트 분포 · 휘발성", "", "| 노트 | 비중 % |", "| --- | ---: |");
+      NOTES.forEach(function (n) { out.push("| " + n.label + " | " + fmt(res.composition.notes[n.id], 1) + " |"); });
+      out.push("", "평균 휘발성 지수 " + fmt(res.composition.volatility, 3) + " (1 = 가장 빠름, 휴리스틱)");
+      var p = res.composition.profile;
+      out.push("", "### 물성 (질량 가중 평균)", "", "| 지표 | 값 | 근거 등급 |", "| --- | ---: | --- |",
+        "| 평균 분자량 (g/mol) | " + fmt(p.mean_mw, 2) + " | 측정(PubChem) |",
+        "| 평균 계산 LogP | " + fmt(p.mean_logp, 2) + " | 유도(Crippen) |",
+        "| 평균 TPSA (Å²) | " + fmt(p.mean_tpsa, 2) + " | 유도(Ertl) |", "");
+      if (res.composition.prior) {
+        out.push("쾌적도 사전(prior): " + fmt(res.composition.prior.value, 3) + " — 단품 평정 가중 평균 " +
+          fmt(res.composition.prior.mean, 1) + ", 커버리지 " + fmt(res.composition.prior.coverage * 100, 0) + "%. 혼합 효과를 모형화하지 않습니다.", "");
+      }
+    } else {
+      out.push("매칭된 성분이 없어 재구성을 계산하지 않았습니다.", "");
+    }
+    out.push("## 4. STUDIO 안전 게이트", "");
+    if (f) {
+      out.push("- 판정: **" + statusKo(f.status) + "** · 여유 " + fmt(d.headroom, 1) + "% · 이 조성의 최대 부향률 " + fmt(d.load_ceiling) + "%",
+        "- 표시 대상 알레르겐: " + (f.allergens.join(", ") || "없음"), "",
+        "| 원료 | 비중 % | 완성품 % w/w | 적용 상한 % | 판정 |", "| --- | ---: | ---: | ---: | --- |");
+      f.rows.forEach(function (r) {
+        out.push("| " + r.m.name_ko + " | " + fmt(r.share, 1) + " | " + fmt(r.finished, 4) + " | " + fmt(r.cap) + " | " + statusKo(r.status) + " |");
+      });
+      out.push("");
+      if (res.warnings.length) {
+        out.push("### 주의 사항", "");
+        res.warnings.forEach(function (w) { out.push("- " + w); });
+        out.push("");
+      }
+      out.push("### 노트 균형 진단 · 보완 제안", "");
+      d.suggestions.forEach(function (s) { out.push("- " + s); });
+      out.push("");
+    } else {
+      out.push("매칭된 성분이 없어 안전 게이트를 계산하지 않았습니다.", "");
+    }
+    out.push("## 5. 방법론·출처·경계", "",
+      provTableMarkdown(["gcms_area_pct", "gcms_match_coverage", "composition_reconstruction",
+        "note_balance_diagnosis", "dilution_arithmetic", "safety_gate", "odour_family_vector",
+        "volatility_index", "logp_crippen", "tpsa_ertl"]), "");
+    if (G && G.boundary) out.push("> **GC-MS 경계** — " + G.boundary, "");
+    if (G && G.composition_boundary) out.push("> **재구성 경계** — " + G.composition_boundary, "");
+    if (boundary("safety")) out.push("> **안전 경계** — " + boundary("safety"), "");
+    out.push("### 참고문헌", "", provRefsMarkdown(), "");
+    out.push("## 6. 재현", "", "```bash", "python -m olfactra_core gcms composition.csv --product " +
+      (f ? f.pt.id : state.gcms.product) + " --volume " + fmt(state.gcms.volume) +
+      " --load " + fmt(f ? f.load : state.gcms.load) + " --out report.md", "```", "", "---", "",
+      "경상국립대학교 환경산림과학부 산림환경자원학과 **FEI · HEL 인간환경연구실** · " +
+      "`Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University` · MIT License");
+    download("olfactra-gcms-" + (state.gcms.label || "analysis").replace(/[^\w가-힣.-]+/g, "_").slice(0, 40) + ".md",
+      out.join("\n") + "\n", "text/markdown;charset=utf-8");
+  }
+
+  function gcmsJson() {
+    var res = state.gcms.result;
+    if (!res) return;
+    var f = res.formula;
+    var bundle = {
+      schema_version: "0.3.0",
+      meta: {
+        project: "OLFACTRA", kind: "gcms_analysis", version: D.meta.version, schema_version: "0.3.0",
+        license: "MIT", copyright: D.meta.copyright, generated: new Date().toISOString().slice(0, 10),
+        science_boundary: D.meta.science_boundary, safety_boundary: D.meta.safety_boundary
+      },
+      dataset: {
+        label: state.gcms.label || "", source: "", basis: res.dataset.basis,
+        total_components: res.coverage.total, total_value: Math.round(res.dataset.total * 1000) / 1000,
+        metadata: res.dataset.metadata, notes: res.dataset.notes
+      },
+      coverage: {
+        components_total: res.coverage.total, components_matched: res.coverage.matched,
+        components_unmatched: res.coverage.unmatched, matched_pct_count: res.coverage.countPct,
+        input_total_pct: res.coverage.inputTotal, matched_area_pct: res.coverage.matchedArea,
+        unmatched_area_pct: res.coverage.unmatchedArea, by_method: res.coverage.byMethod,
+        by_identity: { measured: res.coverage.measured, derived: res.coverage.derived }
+      },
+      components: res.matches.map(function (m) {
+        var mol = m.id ? MOL[m.id] : null;
+        return {
+          raw_name: m.component.name, name: m.component.name, cas: m.component.cas,
+          cid: m.component.cid, value_pct: m.component.value, rt_min: m.component.rt, row: m.component.row,
+          match: mol ? { id: mol.id, name: mol.name, name_ko: mol.name_ko, note: mol.note,
+                         method: m.method, identity: m.identity, note_ko: m.note_ko || "" }
+                     : { id: null, method: "none", reason_ko: m.reason }
+        };
+      }),
+      unmatched: res.matches.filter(function (m) { return !m.id; }).map(function (m) {
+        return { raw_name: m.component.name, value_pct: m.component.value, cas: m.component.cas,
+                 match: { id: null, method: "none", reason_ko: m.reason } };
+      }),
+      composition: {
+        basis: "matched_area_renormalised",
+        materials: res.composition.materials,
+        molecule_shares_pct: res.shares,
+        families: res.composition.families,
+        note_share_pct: res.composition.notes,
+        mean_volatility: res.composition.volatility,
+        property_profile: res.composition.profile,
+        pleasantness_prior: res.composition.prior
+      },
+      safety: {
+        product_type: f ? { id: f.pt.id, name_ko: f.pt.name_ko, exposure: f.pt.exposure, cap_scale: f.pt.cap_scale } : null,
+        volume_ml: state.gcms.volume,
+        load_pct: f ? f.load : state.gcms.load,
+        formula: f ? {
+          product_type: f.pt.id, product_type_ko: f.pt.name_ko, volume_ml: f.vol, load_pct: f.load,
+          total_mass_g: Number(fmt(f.total, 3)), fragrance_mass_g: Number(fmt(f.fragMass, 3)),
+          finished_load_pct_ww: Number(fmt(f.finishedLoad, 3)), status: f.status,
+          materials: materialDicts(f), allergens: f.allergens, warnings: f.warnings
+        } : null,
+        diagnosis: res.diagnosis ? {
+          note_share_pct: res.diagnosis.note_share_pct, targets_pct: res.diagnosis.targets,
+          headroom_pct: res.diagnosis.headroom, load_ceiling_pct: res.diagnosis.load_ceiling,
+          suggestions: res.diagnosis.suggestions, flags: res.diagnosis.flags,
+          tight_materials: res.diagnosis.tight
+        } : null
+      },
+      warnings: res.warnings
+    };
+    if (D.provenance) bundle.methodology = D.provenance;
+    download("olfactra-gcms-" + (state.gcms.label || "analysis").replace(/[^\w가-힣.-]+/g, "_").slice(0, 40) + ".json",
+      JSON.stringify(bundle, null, 2), "application/json");
+  }
+
+  function renderGcmsControls() {
+    var demoSel = byId("gcms-demo");
+    if (demoSel) {
+      var examples = (G && G.examples) || [];
+      demoSel.innerHTML = examples.map(function (e) {
+        return '<option value="' + esc(e.id) + '">' + esc(e.label || e.id) + " · " + e.components + "성분 (" + esc(e.format) + ")</option>";
+      }).join("");
+      if (examples.length) state.gcms.demo = examples[0].id;
+    }
+    var prodSel = byId("gcms-product");
+    if (prodSel) {
+      prodSel.innerHTML = D.products.map(function (p) {
+        return '<option value="' + esc(p.id) + '">' + esc(p.name_ko) + " · " + esc(p.name_en) + "</option>";
+      }).join("");
+      prodSel.value = state.gcms.product;
+    }
+    var loadEl = byId("gcms-load");
+    if (loadEl) {
+      loadEl.value = state.gcms.load == null ? PRODUCT[state.gcms.product].load_default : state.gcms.load;
+      byId("gcms-load-out").textContent = fmt(loadEl.value);
+    }
+    var volEl = byId("gcms-volume");
+    if (volEl) {
+      volEl.value = state.gcms.volume;
+      byId("gcms-volume-out").textContent = fmt(state.gcms.volume);
+    }
+  }
+
+  function loadDemoProfile(id) {
+    var examples = (G && G.examples) || [];
+    var hit = null;
+    examples.forEach(function (e) { if (e.id === id) hit = e; });
+    if (!hit) return;
+    var ta = byId("gcms-text");
+    if (ta) ta.value = hit.text;
+    state.gcms.label = hit.label;
+    gcmsRun();
+  }
+
   /* ================================================================== init */
   function init() {
     $$("[data-version]").forEach(function (el) { el.textContent = D.meta.version; });
@@ -1762,6 +2555,7 @@
     renderIdControls();
     renderIdResults();
     renderStudio();
+    gcmsRender();
     renderMethod();
     renderAtlasCats();
     renderAtlasGrid();
@@ -1783,7 +2577,7 @@
     }
 
     var hash = (location.hash || "").replace("#", "");
-    setTab(["id", "studio", "atlas", "molecule", "method"].indexOf(hash) >= 0 ? hash : "id", false);
+    setTab(["id", "studio", "gcms", "atlas", "molecule", "method"].indexOf(hash) >= 0 ? hash : "id", false);
 
     var resizeTimer = null;
     window.addEventListener("resize", function () {
@@ -1791,6 +2585,27 @@
       resizeTimer = setTimeout(drawMoleculeViews, 140);
     });
   }
+
+  // small public surface for the headless smoke test (tests/web_smoke.py) and for
+  // anyone scripting the workbench from the console; the page itself never needs it
+  window.OLFACTRA = {
+    version: (D.meta && D.meta.version) || "",
+    schemaVersion: (D.meta && D.meta.schema_version) || "",
+    state: state,
+    gcmsParse: gcmsParse,
+    gcmsMatch: gcmsMatch,
+    gcmsAnalyze: gcmsAnalyze,
+    gcmsRun: gcmsRun,
+    gcmsRender: gcmsRender,
+    gcmsToStudio: gcmsToStudio,
+    gcmsJson: gcmsJson,
+    gcmsMarkdown: gcmsMarkdown,
+    loadDemoProfile: loadDemoProfile,
+    balanceDiagnosis: balanceDiagnosis,
+    buildFormula: buildFormula,
+    propProfile: propProfile,
+    renderBalance: renderBalance
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

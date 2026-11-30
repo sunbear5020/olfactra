@@ -4,9 +4,9 @@
 **FEI · HEL Lab, Gyeongsang National University**, released under the MIT License.
 `Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University`.
 
-**Version 0.2.0** — JSON schema `0.2.0`. This release adds the provenance
-registry (section 3-quater), calculated LogP/TPSA descriptors and the
-Markdown/Excel methodology reports.
+**Version 0.3.0** — JSON schema `0.3.0`. This release adds the GC-MS composition
+reader (section 3-quinquies), the note-balance diagnosis with recomputed
+suggestions, and extends the provenance registry to 19 indicators.
 
 ## 1. Clean-room statement
 
@@ -19,6 +19,7 @@ OLFACTRA was built from **public** chemistry, botany and history sources only:
 | Receptor binding model | published structural principles of class A GPCR 7-TM bundles; Ballesteros–Weinstein residue numbering | no PDB entry re-distributed, no commercial docking score, no proprietary pharmacophore model |
 | Odour perception data | **Pyrfume Data** (MIT) extract of Keller & Vosshall 2016, Dravnieks 1985 and Mainland et al. 2015, matched by PubChem CID | no re-typed or estimated values; materials without a measurement are marked as unmeasured |
 | Odour description | public odour descriptions and published essential-oil composition literature | no commercial fragrance-oil GC-MS reports, no branded formula cards |
+| GC-MS input (0.3.0) | **the user's own** chromatogram composition table (CSV/TSV/JSON), matched to the public molecule library | no vendor GC-MS report, retention-index library or NIST spectrum is bundled or redistributed; no commercial identification software is called |
 | History (ATLAS) | public-domain ancient texts, museum/herbarium records, open-access papers | no modern translation text reproduced beyond short factual reference |
 | Formulation logic | own implementation of dilution arithmetic and note balance | no IFF/IFRA/Givaudan/Firmenich proprietary formula or software |
 | Structures (web) | SVG drawn from the public SMILES, generated locally | no vendor images, logos, or screenshots |
@@ -29,14 +30,15 @@ appear only as factual references; all trademarks remain with their owners.
 
 ## 2. Scientific boundary — read this before citing results
 
-> **0.2.0** labels every indicator `measured`, `derived` or `heuristic`; section
+> **0.3.0** labels every indicator `measured`, `derived` or `heuristic`; section
 > 3-quater describes that registry.
 
 - OLFACTRA **proposes candidate combinations** from public molecule and odour
   data. It does **not** predict how a blend will smell, how it will perform on
   skin, or how it will behave in a specific base.
 - Output is meant to **support**, not replace, sensory evaluation, GC-MS analysis,
-  stability testing, and a real safety assessment.
+  stability testing, and a real safety assessment. This includes GC-MS input:
+  OLFACTRA reads a composition table, it does not re-analyse the sample.
 - Odour-family weights, note placement and harmony scores are **heuristic
   parameters**, documented as such. They are not measured constants and are not
   fitted to a sensory panel. Treat scores as ranking aids.
@@ -132,7 +134,7 @@ by itself, because **a blend is not the sum of its parts**: masking, synergy and
 adaptation make mixtures smell different from every component. An accord whose
 materials average 70/100 can smell worse, better, or simply different.
 
-## 3-quater. Provenance registry (0.2.0) — measured, derived, heuristic
+## 3-quater. Provenance registry (0.3.0) — measured, derived, heuristic
 
 Every number OLFACTRA shows is registered in `olfactra_core/provenance.py` with
 three things a reader needs before quoting it:
@@ -141,7 +143,13 @@ three things a reader needs before quoting it:
 | --- | --- | --- |
 | **measured** | published in a dataset or public record, checkable at the DOI | PubChem identity; Keller 2016 pleasantness/intensity/familiarity; Dravnieks 1985 descriptors; Mainland 2015 receptor responses |
 | **derived** | computed from public inputs by a stated, reproducible method | dilution arithmetic (mL · g · % w/w); RDKit ETKDGv3 + MMFF94s conformers; Crippen LogP; Ertl TPSA; the hedonic prior |
-| **heuristic** | a curated or rule-based ranking aid with no measured target | odour-family weights; blend harmony; note assignment; volatility index; the safety working ceiling; the schematic docking fit |
+| **heuristic** | a curated or rule-based ranking aid with no measured target | odour-family weights; blend harmony; note assignment; volatility index; the safety working ceiling; the schematic docking fit; the note-balance working ranges |
+
+0.3.0 adds four registered indicators: **GC-MS peak area %** (`measured` — the
+instrument output, with its response-factor caveat), **library match coverage**
+and **composition reconstruction** (`derived`), and **note-balance diagnosis**
+(`heuristic` — its suggested shares are recomputed with the same dosing model
+before they are printed, but they remain working advice, not a safety verdict).
 
 The registry carries each indicator's formula, inputs, references and **boundary**
 in one place, and it is the single source for the METHOD tab, the Markdown report
@@ -174,11 +182,44 @@ or LogP term is used to estimate volatility**; the index only orders materials
 along the note axis. Vapour pressure is reported here as a limitation, not as a
 number.
 
+## 3-quinquies. GC-MS composition reading (0.3.0) — what the numbers are
+
+A composition table is read as the user wrote it, and the report keeps three
+things apart:
+
+1. **The area % is a measured instrument output, not a mass fraction.** A peak
+   area % comes from the detector's response to each compound. Without response
+   factors (or a calibrated standard), a large-responding compound looks bigger
+   than its mass share, and values shift with column, temperature programme and
+   detector. OLFACTRA does not correct for this, and every report says so next to
+   the numbers. If your table is a weight %, say so — the parser accepts a
+   `concentration`/`함량` column as well, but it does not turn area into mass.
+2. **Matching is identity, and unmatched stays unmatched.** Each peak is matched
+   by PubChem CID first, then CAS, then name (with a documented public synonym
+   table). Coverage is reported twice — matched component count and matched
+   chromatogram area % — and every unmatched peak is listed with its area and
+   the reason. The nearest-looking terpene is never substituted for a peak the
+   library does not hold.
+3. **The reconstruction is a candidate composition.** Matched shares are
+   renormalised to 100 % and combined with the *heuristic* odour-family weights,
+   the note classes and the volatility index; measured single-molecule
+   pleasantness is shown only with its coverage. A mixture is not the sum of its
+   parts (masking, synergy, adaptation), so the reconstruction does not predict
+   how the oil smells, and unmatched peaks are absent from it. The safety gate
+   then treats that composition as if it were the fragrance concentrate of a
+   product at the chosen load — an explicit assumption, stated in the report,
+   not a claim about the real product.
+
+The bundled demo tables (`examples/gcms_hinoki.csv`, `examples/gcms_lavender.csv`,
+`examples/gcms_lavender.json`) are **illustrative compositions** assembled from
+typical published ranges to exercise the file format. They are not measurements
+of any particular sample, and each file says so in its header.
+
 ## 4. Attribution and citation
 
 If you use OLFACTRA in research, teaching or a product, please cite:
 
-> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.2.0)*.
+> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.3.0)*.
 > Gyeongsang National University. https://github.com/sunbear5020/olfactra (MIT)
 
 The bundled odour-perception data must be cited through its own sources as well

@@ -121,3 +121,62 @@ def test_as_dict_is_json_safe(sample_formula):
     payload = json.dumps(sample_formula.as_dict(), ensure_ascii=False)
     assert "product_type" in payload
     assert sample_formula.as_dict()["rows"][0]["cap_pct"] > 0
+
+
+# ------------------------------------------------------- v0.3.0 balance diagnosis
+def test_balance_diagnosis_reports_note_bands_and_targets():
+    from olfactra_core import studio as st
+    f = st.formulate("edp", 50, 20, {"limonene": 60, "linalool": 30, "cedrol": 10})
+    diag = st.balance_diagnosis(f)
+    assert sum(diag["note_share_pct"].values()) == pytest.approx(100.0, abs=0.5)
+    assert set(diag["targets_pct"]) == {"top", "middle", "base"}
+    codes = {x["code"] for x in diag["flags"]}
+    assert "top_heavy" in codes
+    assert "single_material" in codes
+    assert diag["target_basis"].startswith("휴리스틱")
+
+
+def test_balance_diagnosis_suggestion_is_recomputed():
+    from olfactra_core import studio as st
+    f = st.formulate("edp", 50, 20, {"eugenol": 30, "linalool": 40, "cedrol": 30})
+    diag = st.balance_diagnosis(f)
+    tight = {t["id"]: t for t in diag["tight_materials"]}
+    assert tight["eugenol"]["status"] == "over"
+    assert tight["eugenol"]["max_share_pct"] < tight["eugenol"]["share_pct"]
+    # reducing eugenol and handing the share to the others must clear the ceiling
+    assert diag["verified_status_after_suggestions"] in ("ok", "caution")
+    assert any("상한 초과" in s for s in diag["suggestions"])
+
+
+def test_all_materials_at_ceiling_falls_back_to_load_advice():
+    from olfactra_core import studio as st
+    f = st.formulate("edp", 50, 20, {"eugenol": 15, "limonene": 85})
+    diag = st.balance_diagnosis(f)
+    assert diag["verified_status_after_suggestions"] == "over"
+    assert any("부향률" in s for s in diag["suggestions"])
+    assert diag["load_ceiling_pct"] < f.load_pct
+
+
+def test_max_load_for_composition_is_the_ceiling_boundary():
+    from olfactra_core import studio as st
+    f = st.formulate("edp", 50, 20, {"limonene": 30, "linalool": 40, "cedrol": 30})
+    ceiling = st.max_load_for_composition(f)
+    at = st.formulate("edp", 50, ceiling, {"limonene": 30, "linalool": 40, "cedrol": 30})
+    above = st.formulate("edp", 50, min(60.0, ceiling + 2.0), {"limonene": 30, "linalool": 40, "cedrol": 30})
+    assert max(r.cap_ratio for r in at.rows) <= 1.0 + 1e-6
+    if ceiling + 2.0 <= 60.0:
+        assert max(r.cap_ratio for r in above.rows) > 1.0
+
+
+def test_balance_diagnosis_is_json_safe(sample_formula):
+    import json
+    from olfactra_core import studio as st
+    json.dumps(st.balance_diagnosis(sample_formula), ensure_ascii=False)
+
+
+def test_material_over_in_single_material_mix_reports_zero_share():
+    from olfactra_core import studio as st
+    f = st.formulate("edp", 50, 20, {"eugenol": 100})
+    diag = st.balance_diagnosis(f)
+    assert diag["tight_materials"][0]["max_share_pct"] >= 0.0
+    assert diag["suggestions"]

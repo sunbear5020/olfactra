@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from olfactra_core import (  # noqa: E402
-    __version__, atlas, descriptors, docking, exporter, molecule, provenance, pyrfume,
+    __version__, atlas, descriptors, docking, exporter, gcms, molecule, provenance, pyrfume,
     recommender, structure3d, studio,
 )
 
@@ -153,6 +153,27 @@ def build(include_svg: bool = True, include_3d: bool = True, verbose: bool = Tru
         "pet_flags": studio.CHILD_PET_FLAGS,
         "receptors": docking.receptor_payload() if include_3d else [],
         "poses": poses,
+        "gcms": {
+            "schema_version": gcms.SCHEMA_VERSION,
+            "aliases": gcms.matching_index()["aliases"],
+            "name_index": gcms.matching_index()["name"],
+            "cas_index": gcms.matching_index()["cas"],
+            "cid_index": gcms.matching_index()["cid"],
+            "note_targets": studio.NOTE_TARGETS,
+            "partial_coverage_pct": gcms.PARTIAL_COVERAGE_PCT,
+            "single_material_share_warn": studio.SINGLE_MATERIAL_SHARE_WARN,
+            "min_materials": studio.MIN_MATERIALS,
+            "examples": [
+                {
+                    "id": e["id"], "label": e.get("label", ""), "file": e["file"],
+                    "format": e["format"], "components": e.get("components", 0),
+                    "text": e.get("text", ""),
+                }
+                for e in gcms.examples()
+            ],
+            "boundary": gcms.BOUNDARIES["gcms"],
+            "composition_boundary": gcms.BOUNDARIES["composition"],
+        },
     }
 
 

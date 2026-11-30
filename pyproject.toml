@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "olfactra"
-version = "0.2.0"
+version = "0.3.0"
 description = "OLFACTRA Core — clean-room, public-data fragrance intelligence (MIT)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "FEI · HEL Lab, Gyeongsang National University" }]
-keywords = ["fragrance", "perfumery", "molecule", "terpene", "scent", "forest-therapy", "open-source"]
+keywords = ["fragrance", "perfumery", "molecule", "terpene", "scent", "gc-ms", "forest-therapy", "open-source"]
 classifiers = [
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",

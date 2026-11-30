@@ -169,6 +169,11 @@ _PUBLIC_GUIDANCE = Reference(
     "감작·자극 주의 성분에 대한 공개 문헌과 일반 조향 관행 요약",
     url="https://github.com/sunbear5020/olfactra/blob/main/NOTICE.md",
 )
+_ADAMS = Reference(
+    "Adams 2007, Identification of Essential Oil Components by GC/MS (4th ed.)",
+    "정유 성분의 GC-MS 동정·머무름 지수·대표 조성 범위를 다루는 공개 참고서",
+    url="https://search.worldcat.org/search?q=Identification+of+Essential+Oil+Components+by+Gas+Chromatography",
+)
 
 
 # --------------------------------------------------------------------------- registry
@@ -440,6 +445,92 @@ INDICATORS: tuple[Indicator, ...] = (
         references=(_PUBLIC_GUIDANCE,),
     ),
     Indicator(
+        id="gcms_area_pct",
+        label_ko="GC-MS 피크 면적 %",
+        label_en="GC-MS peak area %",
+        kind="measured",
+        unit="% (검출기 응답 기준)",
+        formula="area_i = A_i / ΣA × 100   [총이온크로마토그램 피크 면적비]",
+        inputs=("사용자 제공 GC-MS 조성표", "면적% 또는 농도% 열"),
+        basis_ko=(
+            "사용자가 넣은 조성표의 피크 면적%를 그대로 입력값으로 줍니다. 기기·컬럼 조건에서 "
+            "측정된 응답 신호의 상대 비율입니다."
+        ),
+        boundary_ko=(
+            "면적%는 질량%나 몰%가 아닙니다. 성분별 response factor를 적용하지 않으면 검출기 감도 "
+            "차이가 그대로 남고, 같은 시료라도 컬럼·온도 프로그램·검출기에 따라 값이 달라집니다. "
+            "OLFACTRA는 입력값을 보정하지 않으며 입력의 정확성을 보증하지 않습니다."
+        ),
+        used_in=("GCMS", "보고서"),
+        references=(_ADAMS, _PUBCHEM),
+    ),
+    Indicator(
+        id="gcms_match_coverage",
+        label_ko="GC-MS 라이브러리 매칭 커버리지",
+        label_en="GC-MS library match coverage",
+        kind="derived",
+        unit="% (성분 수 · 면적)",
+        formula="count_cov = N_matched / N_total ;  area_cov = Σarea_matched / Σarea_total",
+        inputs=("GC-MS 조성표", "PubChem CID·CAS·이름 동의어 색인"),
+        basis_ko=(
+            "각 피크를 CID → CAS → 이름(동의어 포함) 순으로 분자 라이브러리에 매칭하고, 매칭된 "
+            "성분 수와 면적 비율을 함께 보고합니다. 매칭 방법(CID/CAS=측정 동정, 이름=유도 동정)도 "
+            "행별로 표시합니다."
+        ),
+        boundary_ko=(
+            "라이브러리에 없는 성분은 '미매칭'으로 남습니다 — 비슷한 분자로 대체하지 않습니다. "
+            "따라서 커버리지는 동정 정확도가 아니라 '이 라이브러리로 설명되는 비율'이며, "
+            "낮은 커버리지의 재구성은 시료 일부만 반영합니다."
+        ),
+        used_in=("GCMS", "보고서"),
+        references=(_PUBCHEM, _ADAMS),
+    ),
+    Indicator(
+        id="composition_reconstruction",
+        label_ko="조성 기반 향조 재구성",
+        label_en="Composition-based odour reconstruction",
+        kind="derived",
+        unit="향조별 지수 0–1+ · 상대 비중 %",
+        formula="index_f = Σ_i (share_i × w_i,f) ;  share_i = area_i / Σarea_matched",
+        inputs=("매칭된 조성비", "분자별 향조 가중치", "노트 분류"),
+        basis_ko=(
+            "매칭된 성분의 조성비를 100%로 재정규화한 뒤, 분자별 향조 가중치(휴리스틱)와 "
+            "노트 분류를 조성비로 가중합해 향조 지수·상대 비중·노트 분포·평균 휘발성을 "
+            "계산합니다. 측정된 쾌적도가 있는 분자는 커버리지와 함께 가중 평균을 보여 줍니다."
+        ),
+        boundary_ko=(
+            "냄새 강도나 완성 혼합물의 향을 예측하지 않습니다. 조성비가 같아도 냄새 기여는 "
+            "성분별 후각 역치·상승·억제 효과에 따라 달라지며, 향조 가중치는 측정값이 아닙니다. "
+            "매칭되지 않은 피크는 계산에서 빠져 있습니다."
+        ),
+        used_in=("GCMS", "보고서"),
+        references=(_ADAMS, _KELLER),
+    ),
+    Indicator(
+        id="note_balance_diagnosis",
+        label_ko="노트 균형 진단·보완 제안",
+        label_en="Note balance diagnosis",
+        kind="heuristic",
+        unit="% of concentrate · %p 제안",
+        formula=(
+            "share_note = Σ_{i∈note} share_i ;  flag = share_note ∉ [min, max]_note ;  "
+            "headroom = 1 − max(cap_ratio) ;  suggested_share는 같은 계량 모델로 재계산해 확인"
+        ),
+        inputs=("노트 분포", "제형별 작업 범위", "원료별 상한·headroom"),
+        basis_ko=(
+            "탑·미들·베이스 비중을 공개 조향 관행을 요약한 작업 범위와 비교해 편중을 표시하고, "
+            "상한을 넘거나 근접한 원료는 같은 계량 모델로 줄여 본 뒤(수치 탐색) 상한 이내가 되는 "
+            "비중을 제안합니다. 조성 그대로 상한을 지키는 최대 부향률도 함께 계산합니다."
+        ),
+        boundary_ko=(
+            "작업 범위는 휴리스틱이며, 범위를 벗어나도 의도적으로 균형 잡힌 배합일 수 있습니다. "
+            "제안값은 상한 이내임을 재계산으로 확인한 값일 뿐 향의 좋음·지속시간·안전성을 "
+            "보장하지 않습니다."
+        ),
+        used_in=("STUDIO", "GCMS", "보고서"),
+        references=(_PUBLIC_GUIDANCE, _IFRA),
+    ),
+    Indicator(
         id="conformer_3d",
         label_ko="3차원 구조(conformer)",
         label_en="3-D conformer",
@@ -543,7 +634,7 @@ BOUNDARIES: dict[str, str] = {
 def as_dict() -> dict[str, Any]:
     """Serialisable registry, used by the API, the reports and the web panel."""
     return {
-        "schema_version": "0.2.0",
+        "schema_version": "0.3.0",
         "kinds": [{"id": k, "label": KINDS[k], "description_ko": KIND_DESCRIPTION_KO[k]}
                   for k in KIND_ORDER],
         "counts": counts(),

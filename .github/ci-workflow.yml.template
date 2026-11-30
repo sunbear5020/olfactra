@@ -28,12 +28,14 @@ jobs:
           pip install -r requirements.txt
       - name: Unit and integration tests
         run: python -m pytest -q
-      - name: CLI smoke test (recommend -> formulate -> xlsx)
+      - name: CLI smoke test (recommend -> formulate -> xlsx -> gcms)
         run: |
           python -m olfactra_core recommend --mood calm --space study --style green --limit 1
           python -m olfactra_core formulate --product edp --volume 50 --load 20 \
             --accord "linalool=40,geraniol=25,phenylethyl alcohol=25,cedrol=10" --out recipe.xlsx
           python -m olfactra_core demo --out demo-out
+          python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --load 20
+          python -m olfactra_core gcms --demo lavender --md --out lavender-report.md
       - name: Licence and boundary files present
         run: |
           test -f LICENSE && grep -q "MIT License" LICENSE

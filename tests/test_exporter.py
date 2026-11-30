@@ -57,12 +57,12 @@ def test_library_tables():
 # ------------------------------------------------------------------ v0.2.0 reports
 def test_json_bundle_declares_its_schema(sample_formula):
     data = json.loads(exporter.formula_to_json(sample_formula))
-    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.2.0"
-    assert data["meta"]["schema_version"] == "0.2.0"
-    assert data["meta"]["version"] == "0.2.0"
+    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.3.0"
+    assert data["meta"]["schema_version"] == "0.3.0"
+    assert data["meta"]["version"] == "0.3.0"
     # the methodology travels with the numbers
     methodology = data["methodology"]
-    assert methodology["schema_version"] == "0.2.0"
+    assert methodology["schema_version"] == "0.3.0"
     assert len(methodology["indicators"]) >= 12
     assert {k["id"] for k in methodology["kinds"]} == {"measured", "derived", "heuristic"}
 
@@ -70,7 +70,7 @@ def test_json_bundle_declares_its_schema(sample_formula):
 def test_json_can_omit_the_methodology_for_size(sample_formula):
     lean = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
     assert "methodology" not in lean
-    assert lean["schema_version"] == "0.2.0"
+    assert lean["schema_version"] == "0.3.0"
     assert lean["formula"]["product_type"] == "edp"
 
 
@@ -94,7 +94,7 @@ def test_markdown_report_has_every_section(sample_formula):
                     "## 6. 재현"):
         assert heading in text, heading
     assert "리날룰" in text
-    assert "schema `0.2.0`" in text
+    assert "schema `0.3.0`" in text
     assert "python -m olfactra_core formulate" in text
     assert "FEI · HEL" in text
     # the property profile is present and labelled as derived
@@ -122,3 +122,42 @@ def test_write_recipe_dispatches_markdown(sample_formula, tmp_path):
 def test_export_markdown_accepts_a_custom_title(sample_formula, tmp_path):
     path = exporter.export_markdown(sample_formula, tmp_path / "lab.md", title="실험 3 — 숲 배합")
     assert path.read_text(encoding="utf-8").splitlines()[0] == "# 실험 3 — 숲 배합"
+
+
+# ---------------------------------------------------------------- v0.3.0 additions
+def test_json_bundle_carries_the_balance_diagnosis(sample_formula):
+    data = json.loads(exporter.formula_to_json(sample_formula))
+    diag = data["balance_diagnosis"]
+    assert set(diag["note_share_pct"]) == {"top", "middle", "base"}
+    assert diag["suggestions"]
+    assert diag["load_ceiling_pct"] > 0
+
+
+def test_xlsx_has_balance_sheets(sample_formula, tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    path = exporter.formula_to_xlsx(sample_formula, tmp_path / "recipe.xlsx")
+    wb = openpyxl.load_workbook(path)
+    assert {"Balance", "BalanceNotes"} <= set(wb.sheetnames)
+    header = [c.value for c in wb["Balance"][1]]
+    assert header[:4] == ["note", "share_pct", "target_min_pct", "target_max_pct"]
+
+
+def test_markdown_report_includes_balance_section(sample_formula):
+    text = exporter.formula_to_markdown(sample_formula)
+    assert "### 노트 균형 진단 · 보완 제안" in text
+    assert "최대 부향률" in text
+
+
+def test_gcms_exports_roundtrip(tmp_path, sample_formula):
+    from olfactra_core import gcms
+
+    analysis = gcms.analyze("Compound,Area %\nLinalool,60\nCedrol,40\n", load_pct=20)
+    data = json.loads(exporter.gcms_to_json(analysis))
+    assert data["schema_version"] == exporter.SCHEMA_VERSION
+    md = exporter.gcms_report_markdown(analysis)
+    assert md.startswith("# OLFACTRA GC-MS 조성 분석")
+    for suffix in (".json", ".md"):
+        path = exporter.write_gcms(analysis, tmp_path / f"gcms{suffix}")
+        assert path.exists() and path.stat().st_size > 500
+    with pytest.raises(ValueError):
+        exporter.write_gcms(analysis, tmp_path / "gcms.xlsx")

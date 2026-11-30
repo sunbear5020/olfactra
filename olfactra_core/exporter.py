@@ -3,18 +3,24 @@
 Excel output is the one researchers actually send around, so it is written as a
 small workbook with separate sheets: the formula itself, the safety check, the
 note pyramid, a provenance sheet that states the licence and the limits of what
-the numbers mean, and (0.2.0) a ``Methodology`` sheet that carries the indicator
-registry from :mod:`olfactra_core.provenance`.
+the numbers mean, a ``Methodology`` sheet that carries the indicator registry
+from :mod:`olfactra_core.provenance`, and (0.3.0) a ``Balance`` sheet with the
+note-balance diagnosis and its recomputed suggestions.
 
 JSON output is a versioned bundle: ``schema_version`` names the document shape
-(currently ``"0.2.0"``) so a downstream script can tell which layout it is
+(currently ``"0.3.0"``) so a downstream script can tell which layout it is
 reading, and the methodology travels with the numbers instead of being left in a
 PDF nobody opens.
 
 The Markdown report (``formula_to_markdown`` / ``export_markdown``) is the
-human-readable counterpart: the weighing table, the safety verdict, the property
-profile and the provenance appendix in one file that renders on GitHub, in Notion
-or in a lab notebook.
+human-readable counterpart: the weighing table, the safety verdict, the note
+balance diagnosis, the property profile and the provenance appendix in one file
+that renders on GitHub, in Notion or in a lab notebook.
+
+The GC-MS side (``gcms_to_dict`` / ``gcms_to_json`` / ``gcms_report_markdown`` /
+``write_gcms``) carries an :class:`olfactra_core.gcms.GcmsAnalysis` into the same
+versioned bundle and Markdown shape, so a chromatogram table and a hand-built
+formula arrive in the lab notebook looking the same.
 """
 from __future__ import annotations
 
@@ -28,7 +34,7 @@ from typing import Iterable, Mapping
 from . import __version__, atlas as atlas_lib, molecule as mol_lib, provenance, studio
 
 #: document shape of the JSON bundle — bumped whenever a key changes meaning
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 RECIPE_COLUMNS = (
     "no", "material", "material_ko", "cas", "formula", "note", "share_of_concentrate_pct",
@@ -100,6 +106,7 @@ def formula_to_dict(formula: studio.Formula, include_methodology: bool = True) -
         "note_balance": {k: round(v, 3) for k, v in formula.note_balance.items()},
         "allergens": formula.allergens,
         "warnings": formula.warnings,
+        "balance_diagnosis": studio.balance_diagnosis(formula),
     }
     if include_methodology:
         bundle["methodology"] = provenance.as_dict()
@@ -137,6 +144,7 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
     """Write a multi-sheet workbook. Requires pandas + openpyxl."""
     import pandas as pd
 
+    diag = studio.balance_diagnosis(formula)
     sheets: dict[str, "pd.DataFrame"] = {
         "Formula": pd.DataFrame(recipe_rows(formula)),
         "Carrier": pd.DataFrame(formula.carrier_rows),
@@ -154,6 +162,32 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
         "NotePyr": pd.DataFrame([
             {"note": mol_lib.NOTE_LABELS_KO[n], "share": round(v, 3)}
             for n, v in formula.note_balance.items()
+        ]),
+        "Balance": pd.DataFrame([
+            {
+                "note": mol_lib.NOTE_LABELS_KO[n],
+                "share_pct": diag["note_share_pct"][n],
+                "target_min_pct": diag["targets_pct"][n]["min"],
+                "target_max_pct": diag["targets_pct"][n]["max"],
+                "status": (
+                    "over" if diag["note_share_pct"][n] > diag["targets_pct"][n]["max"] + 0.5
+                    else "under" if diag["note_share_pct"][n] < diag["targets_pct"][n]["min"] - 0.5
+                    else "in_range"
+                ),
+            }
+            for n in mol_lib.NOTES
+        ]),
+        "BalanceNotes": pd.DataFrame([
+            {"kind": "suggestion", "item": i + 1, "text": text}
+            for i, text in enumerate(diag["suggestions"])
+        ] + [
+            {"kind": "tight", "item": t["name_ko"],
+             "text": f"share {t['share_pct']:g}% -> max {t['max_share_pct']:g}% "
+                     f"(cap_ratio {t['cap_ratio']:g}, {t['status']})"}
+            for t in diag["tight_materials"]
+        ] + [
+            {"kind": "flag", "item": f["code"], "text": f["detail_ko"]}
+            for f in diag["flags"]
         ]),
         "Methodology": pd.DataFrame([
             {
@@ -337,8 +371,30 @@ def formula_to_markdown(formula: studio.Formula, title: str | None = None) -> st
     else:
         lines += ["주의 사항이 없습니다.", ""]
 
-    used = ["pubchem_record", "dilution_arithmetic", "safety_gate", "note_pyramid",
-            "logp_crippen", "tpsa_ertl", "odour_family_vector", "blend_harmony"]
+    diag = studio.balance_diagnosis(formula)
+    lines += [
+        "### 노트 균형 진단 · 보완 제안 (휴리스틱)",
+        "",
+        "| 노트 | 비중 % | 작업 범위 % | 상태 |",
+        "| --- | ---: | --- | --- |",
+    ]
+    for note in mol_lib.NOTES:
+        share = diag["note_share_pct"][note]
+        lo, hi = diag["targets_pct"][note]["min"], diag["targets_pct"][note]["max"]
+        state = "범위 안" if lo - 0.5 <= share <= hi + 0.5 else ("과다" if share > hi else "부족")
+        lines.append(f"| {mol_lib.NOTE_LABELS_KO[note]} | {share:.1f} | {lo:g}–{hi:g} | {state} |")
+    lines += [
+        "",
+        f"이 조성으로 상한을 지키는 최대 부향률: **{diag['load_ceiling_pct']:g}%** "
+        f"(권장 범위 {formula.product_type.load_min:g}–{formula.product_type.load_max:g}%) · "
+        f"상한 여유분 {diag['headroom_pct']:.1f}%",
+        "",
+    ]
+    lines += [f"- {text}" for text in diag["suggestions"]] + [""]
+    lines += [f"> **균형 진단 경계** — {diag['boundary_ko']}", ""]
+
+    used = ["pubchem_record", "dilution_arithmetic", "safety_gate", "note_balance_diagnosis",
+            "note_pyramid", "logp_crippen", "tpsa_ertl", "odour_family_vector", "blend_harmony"]
     lines += [
         "## 5. 방법론·출처·경계",
         "",
@@ -381,4 +437,33 @@ def export_markdown(formula: studio.Formula, path: str | Path,
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(formula_to_markdown(formula, title=title), encoding="utf-8")
+    return out
+
+
+# ------------------------------------------------------------------- gcms (v0.3)
+def gcms_to_dict(analysis, include_methodology: bool = True) -> dict:
+    """Versioned bundle for a GC-MS analysis (same envelope as a recipe bundle)."""
+    return analysis.as_dict(include_methodology=include_methodology)
+
+
+def gcms_to_json(analysis, indent: int = 2, include_methodology: bool = True) -> str:
+    return analysis.to_json(indent=indent, include_methodology=include_methodology)
+
+
+def gcms_report_markdown(analysis, title: str | None = None) -> str:
+    """Markdown report: coverage, matches, reconstruction, safety gate, method."""
+    return analysis.markdown(title=title)
+
+
+def write_gcms(analysis, path: str | Path, title: str | None = None) -> Path:
+    """Write a GC-MS analysis as .json or .md (the two shapes this module emits)."""
+    out = Path(path)
+    suffix = out.suffix.lower()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".json":
+        out.write_text(gcms_to_json(analysis), encoding="utf-8")
+    elif suffix in (".md", ".markdown"):
+        out.write_text(gcms_report_markdown(analysis, title=title), encoding="utf-8")
+    else:
+        raise ValueError(f"unsupported GC-MS report format {suffix!r}; use .json or .md")
     return out

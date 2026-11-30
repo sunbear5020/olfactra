@@ -9,6 +9,8 @@ Examples
         --accord "linalool=40,geraniol=25,phenylethyl alcohol=25,cedrol=10" --out recipe.xlsx
     python -m olfactra_core formulate --product edp --accord "linalool=60,cedrol=40" --out report.md
     python -m olfactra_core compare --a forest-breath --b frankincense-rite --volume 100
+    python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --load 20
+    python -m olfactra_core gcms --demo lavender --md --out lavender-report.md
     python -m olfactra_core provenance --kind heuristic
 """
 from __future__ import annotations
@@ -17,7 +19,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import __version__, atlas, compare, exporter, molecule, provenance, recommender, studio
+from . import __version__, atlas, compare, exporter, gcms, molecule, provenance, recommender, studio
 from .molecule import NOTE_LABELS_KO
 
 
@@ -129,6 +131,12 @@ def cmd_formulate(args: argparse.Namespace) -> None:
             print(f"  {c['name']:24s} {c['volume_ml']:7.3f} mL  {c['mass_g']:7.3f} g")
         for w in formula.warnings:
             print(f"! {w}")
+        diag = studio.balance_diagnosis(formula)
+        print(f"\n노트 균형: 탑 {diag['note_share_pct']['top']:.1f}% · "
+              f"미들 {diag['note_share_pct']['middle']:.1f}% · 베이스 {diag['note_share_pct']['base']:.1f}% "
+              f"(상한 여유 {diag['headroom_pct']:.1f}%, 이 조성의 최대 부향률 {diag['load_ceiling_pct']:g}%)")
+        for text in diag["suggestions"]:
+            print(f"→ {text}")
     if args.out:
         path = exporter.write_recipe(formula, args.out)
         print(f"저장: {path}")
@@ -196,6 +204,69 @@ def cmd_compare(args: argparse.Namespace) -> None:
         print(f"저장: {out}")
 
 
+def cmd_gcms(args: argparse.Namespace) -> None:
+    if args.demo:
+        match = next((e for e in gcms.examples() if e["id"] == args.demo), None)
+        if match is None:
+            ids = ", ".join(e["id"] for e in gcms.examples())
+            raise SystemExit(f"unknown demo {args.demo!r}; choose from {ids}")
+        path = match["path"]
+    elif args.path:
+        path = args.path
+    else:
+        print("내장 예시:")
+        for e in gcms.examples():
+            print(f"  {e['id']:10s} {e.get('label', '')} — {e['components']}성분 ({e['file']})")
+        print("\n사용: python -m olfactra_core gcms <composition.csv|.json> 또는 --demo <id>")
+        return
+
+    analysis = gcms.analyze(path, product_type=args.product, volume_ml=args.volume,
+                            load_pct=args.load, label=args.name or "")
+    if args.json:
+        print(analysis.to_json())
+    elif args.md:
+        print(analysis.markdown(), end="")
+    else:
+        cov = analysis.coverage
+        print(f"{analysis.dataset.label} — {analysis.dataset.basis_label_ko} · "
+              f"성분 {cov['components_total']}종")
+        print(f"매칭 {cov['components_matched']}종 ({cov['matched_pct_count']:.1f}%) · "
+              f"매칭 면적 {cov['matched_area_pct']:.1f}% · 미매칭 {cov['components_unmatched']}종")
+        print(f"{'성분':22s} {'%':>7s} {'매칭':18s} {'방법':8s} 노트")
+        for m in analysis.matches:
+            if m.matched:
+                mol = molecule.get(m.molecule_id)
+                print(f"{m.component.name[:22]:22s} {m.component.value_pct:7.2f} "
+                      f"{mol.name_ko[:18]:18s} {gcms._METHOD_LABEL_KO[m.method]:8s} "
+                      f"{NOTE_LABELS_KO[mol.note]}")
+            else:
+                print(f"{m.component.name[:22]:22s} {m.component.value_pct:7.2f} {'—':18s} {'미매칭':8s} —")
+        if analysis.shares:
+            comp = analysis.composition
+            fams = ", ".join(f"{f['label']} {f['relative_pct']:.0f}%" for f in comp["families"][:5])
+            print(f"\n향조 재구성: {fams}")
+            print(f"노트 분포: 탑 {comp['note_share_pct']['top']:.1f}% · "
+                  f"미들 {comp['note_share_pct']['middle']:.1f}% · 베이스 {comp['note_share_pct']['base']:.1f}% · "
+                  f"평균 휘발성 {comp['mean_volatility']:.3f}")
+            print(f"STUDIO: {analysis.product_type.name_ko} {analysis.volume_ml:g} mL · "
+                  f"부향률 {analysis.load_pct:g}% · 판정 {studio.status_ko(analysis.formula.status)} · "
+                  f"여유 {analysis.diagnosis['headroom_pct']:.1f}%")
+            for text in analysis.diagnosis["suggestions"]:
+                print(f"→ {text}")
+        for w in analysis.warnings:
+            print(f"! {w}")
+        if args.studio and analysis.shares:
+            f = analysis.to_studio_formula()
+            print(f"\n[STUDIO 배합표] {f.product_type.name_ko} {f.volume_ml:g} mL · "
+                  f"부향률 {f.load_pct:g}% (완성품 {f.finished_load_pct_ww:.2f}% w/w)")
+            for r in f.rows:
+                print(f"  {r.name_ko:20s} {r.share_pct:6.1f}%  {r.mass_g:7.3f} g  "
+                      f"완성품 {r.finished_pct_ww:.4f}% ({studio.status_ko(r.status)})")
+    if args.out:
+        path_out = exporter.write_gcms(analysis, args.out)
+        print(f"저장: {path_out}")
+
+
 def cmd_provenance(args: argparse.Namespace) -> None:
     items = provenance.by_kind(args.kind) if args.kind else list(provenance.indicators())
     if args.json:
@@ -247,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--space", choices=sorted(recommender.SPACES))
     f.add_argument("--style", choices=sorted(recommender.STYLES))
     f.add_argument("--out", default=None, help="recipe.csv | .json | .xlsx | .md")
-    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.2.0)")
+    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.3.0)")
     f.add_argument("--md", action="store_true", help="print the Markdown report")
     f.set_defaults(func=cmd_formulate)
 
@@ -265,6 +336,19 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--json", action="store_true")
     c.add_argument("--out", default=None, help="compare.md | compare.json")
     c.set_defaults(func=cmd_compare)
+
+    g = sub.add_parser("gcms", help="GC-MS 조성 분석 (매칭·재구성·안전 게이트)")
+    g.add_argument("path", nargs="?", default=None, help="조성표 .csv/.tsv/.json 경로")
+    g.add_argument("--demo", default=None, help="내장 예시 id (hinoki, lavender)")
+    g.add_argument("--product", default="edp", help=", ".join(studio.PRODUCT_TYPES))
+    g.add_argument("--volume", type=float, default=50.0)
+    g.add_argument("--load", type=float, default=None)
+    g.add_argument("--name", default=None, help="시료 이름")
+    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.3.0)")
+    g.add_argument("--md", action="store_true", help="Markdown 보고서")
+    g.add_argument("--studio", action="store_true", help="매칭 조성을 STUDIO 배합표로 출력")
+    g.add_argument("--out", default=None, help="report.md | report.json")
+    g.set_defaults(func=cmd_gcms)
 
     pv = sub.add_parser("provenance", help="지표 정의·출처·경계 레지스트리")
     pv.add_argument("--kind", default=None, choices=sorted(provenance.KINDS))
