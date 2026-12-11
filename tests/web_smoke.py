@@ -30,6 +30,10 @@ APP_JS = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 HINOKI = (ROOT / "examples" / "gcms_hinoki.csv").read_text(encoding="utf-8")
 LAVENDER = (ROOT / "examples" / "gcms_lavender.csv").read_text(encoding="utf-8")
 WAX = (ROOT / "examples" / "gcms_lavender_wax.csv").read_text(encoding="utf-8")
+#: a table with a *bare* RI column — its numbers follow the column selector
+BARE_RI = "Compound,CAS,RI,Area %\nLinalool,78-70-6,1099,60\nCedrol,77-53-2,1600,40\n"
+#: one row with an explicit DB-5 header, to check that the header pins the column
+HINOKI_HEAD_ONE = "Compound,CAS,RI (DB-5),Area %\nalpha-Pinene,80-56-8,936,100\n"
 ODD = "Compound;CAS;Area (%)\n\"1,8-Cineole\";470-82-6;12,5\nalpha-Pinene;80-56-8;50.5\nElemol;639-99-6;37\n"
 
 DOM_STUB = r"""
@@ -107,6 +111,23 @@ CHECK = r"""
       .map(m => [m.component.name, m.ri_candidates.map(c => c.id)]),
     riStatus: res.matches.filter(m => m.ri_check).map(m => [m.id, m.ri_check.ri_status, m.ri_check.ri_delta]),
   };
+
+  // ---- a bare RI column follows the selector: same numbers, polar references
+  const bare = O.gcmsParse(__BARE_RI__, 'db5');
+  const bareDb5 = O.gcmsAnalyze(bare.components.map(c => Object.assign(O.gcmsMatch(c, 'db5'), { component: c })),
+    bare, 'edp', 50, 20, 'db5');
+  const bareWaxDs = O.gcmsParse(__BARE_RI__, 'wax');
+  const bareWax = O.gcmsAnalyze(bareWaxDs.components.map(c => Object.assign(O.gcmsMatch(c, 'wax'), { component: c })),
+    bareWaxDs, 'edp', 50, 20, 'wax');
+  out.columnSwitch = {
+    db5: { column: bareDb5.riSummary.column, counts: bareDb5.riSummary.counts,
+           ref: bareDb5.matches[0].ri_check.ref_ri },
+    wax: { column: bareWax.riSummary.column, counts: bareWax.riSummary.counts,
+           ref: bareWax.matches[0].ri_check.ref_ri }
+  };
+  // an explicit "RI (DB-5)" header stays pinned even when the selector says wax
+  const pinned = O.gcmsParse(__HINOKI_HEAD_ONE__, 'wax');
+  out.pinned = { ri_col: pinned.components[0].ri_col };
 
   // ---- send the reconstructed blend to STUDIO
   O.gcmsToStudio();
@@ -202,6 +223,8 @@ def main() -> int:
     ctx.set("__ODD__", ODD)
     ctx.set("__LAVENDER__", LAVENDER)
     ctx.set("__WAX__", WAX)
+    ctx.set("__BARE_RI__", BARE_RI)
+    ctx.set("__HINOKI_HEAD_ONE__", HINOKI_HEAD_ONE)
     result = json.loads(ctx.eval(CHECK))
 
     pages = {
@@ -226,6 +249,12 @@ def main() -> int:
     check("version 0.4.0", result["version"] == "0.4.0" and result["schema"] == "0.4.0",
           f"{result['version']}/{result['schema']}")
     check("retention table shipped", result["hasRetention"] is True)
+    cs = result["columnSwitch"]
+    check("bare RI on db5 verifies", cs["db5"]["counts"]["verified"] == 2, str(cs["db5"]))
+    check("bare RI on wax uses polar refs", cs["wax"]["ref"] == 1543.3, str(cs["wax"]))
+    check("bare RI on wax mismatches db5 numbers",
+          cs["wax"]["counts"]["mismatch"] == 2 and cs["wax"]["counts"]["verified"] == 0, str(cs["wax"]))
+    check("explicit RI (DB-5) header stays pinned", result["pinned"]["ri_col"] == "db5", str(result["pinned"]))
 
     h = result["hinoki"]
     ph = pages["hinoki"]

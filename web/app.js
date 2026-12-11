@@ -2284,9 +2284,11 @@
           return null;
         })(),
         ri_col: (function () {
+          // only an explicit RI_DB5 / RI_WAX header pins the column; a bare RI column
+          // follows the column selector, so switching it re-reads the same numbers
           if (map.riDb5 != null && gcmsNumber(row2[map.riDb5]) > 0) return "db5";
           if (map.riWax != null && gcmsNumber(row2[map.riWax]) > 0) return "wax";
-          return (map.ri != null) ? riDefault : null;
+          return null;
         })(),
         row: j + 1
       });
