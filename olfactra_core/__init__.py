@@ -2,8 +2,10 @@
 
 Clean-room, MIT-licensed fragrance intelligence: an atlas of scent history, a
 public molecule library, a dilution studio with a safety gate and a note-balance
-diagnosis, an interpretable accord recommender, and (0.3.0) a GC-MS composition
-reader that rebuilds a measured chromatogram as a blend.
+diagnosis, an interpretable accord recommender, (0.3.0) a GC-MS composition
+reader that rebuilds a measured chromatogram as a blend, and (0.4.0) a
+retention-index cross-check with a multi-scenario (skin · ambient · forest scent
+card) comparison.
 
     >>> from olfactra_core import recommender, studio
     >>> top = recommender.recommend(mood="calm", space="study", style="green")[0]
@@ -12,6 +14,9 @@ reader that rebuilds a measured chromatogram as a blend.
     True
     >>> from olfactra_core import gcms
     >>> gcms.analyze(examples_path).coverage["matched_area_pct"] > 0  # doctest: +SKIP
+    >>> from olfactra_core import retention
+    >>> retention.verify("linalool", 1102)["ri_status"]
+    'verified'
 
 Science boundary: OLFACTRA proposes candidate combinations from public molecule
 and odour data. It does not predict how a blend will smell; it supports, and is
@@ -19,13 +24,13 @@ meant to be checked by, real perfumery and GC-MS validation.
 """
 from __future__ import annotations
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __license__ = "MIT"
 __copyright__ = "Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University"
 
 from . import (  # noqa: E402
     atlas, compare, descriptors, docking, exporter, gcms, molecule, provenance, pyrfume,
-    recommender, structure3d, studio,
+    recommender, retention, structure3d, studio,
 )
 
 __all__ = [
@@ -42,4 +47,5 @@ __all__ = [
     "recommender",
     "exporter",
     "gcms",
+    "retention",
 ]

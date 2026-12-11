@@ -20,7 +20,8 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from olfactra_core import (
-    __version__, atlas, compare, descriptors, exporter, gcms, molecule, provenance, recommender, studio,
+    __version__, atlas, compare, descriptors, exporter, gcms, molecule, provenance, recommender,
+    retention, studio,
 )
 
 app = FastAPI(
@@ -74,12 +75,27 @@ class GcmsRequest(BaseModel):
 
 
 class FormulateRequest(BaseModel):
-    product_type: str = Field("edp", description="reed_diffuser, room_spray, linen_mist, eau_de_cologne, edt, edp, body_oil, solid_perfume")
+    product_type: str = Field("edp", description="reed_diffuser, room_spray, linen_mist, eau_de_cologne, edt, edp, body_oil, solid_perfume, scent_card")
     volume_ml: float = Field(50.0, gt=0, le=5000)
     load_pct: float | None = Field(None, gt=0, le=100)
     accord: dict[str, float] = Field(
         default_factory=lambda: {"linalool": 40, "geraniol": 30, "cedrol": 30},
         description="molecule_id -> share of the concentrate (%)",
+    )
+
+
+class ScenariosRequest(BaseModel):
+    """One composition judged on every exposure route OLFACTRA models."""
+
+    accord: dict[str, float] = Field(
+        default_factory=lambda: {"linalool": 40, "geraniol": 30, "cedrol": 30},
+        description="molecule_id -> share of the concentrate (%)",
+    )
+    load_pct_map: dict[str, float] | None = Field(
+        None, description="scenario_id -> load % override (skin_leave_on, ambient_diffuser, forest_card)"
+    )
+    volume_ml_map: dict[str, float] | None = Field(
+        None, description="scenario_id -> bottle volume (mL) override"
     )
 
 
@@ -95,6 +111,17 @@ def health() -> dict[str, Any]:
         "atlas_entries": len(atlas.ATLAS),
         "accords": len(recommender.ACCORDS),
         "product_types": len(studio.PRODUCT_TYPES),
+        "features": [
+            "atlas", "molecule", "recommend", "formulate", "compare",
+            "gcms_match", "gcms_ri_verification", "gcms_ri_candidates", "multi_scenario",
+        ],
+        "ri_reference": {
+            "source": retention.SOURCE_LABEL,
+            "doi": retention.SOURCE_DOI,
+            "columns": list(retention.COLUMN_ORDER),
+            "molecules_with_db5": retention.coverage()["with_db5"],
+            "molecules_with_wax": retention.coverage()["with_wax"],
+        },
     }
 
 
@@ -297,7 +324,11 @@ def gcms_examples() -> list[dict]:
 
 
 @app.post("/api/gcms")
-def gcms_analyze(req: GcmsRequest, fmt: str = Query("json", pattern="^(json|md)$")) -> Response:
+def gcms_analyze(
+    req: GcmsRequest,
+    fmt: str = Query("json", pattern="^(json|md)$"),
+    column: str = Query("db5", pattern="^(db5|wax)$", description="입력 RI 열의 컬럼 상"),
+) -> Response:
     """Match a GC-MS composition to the library, rebuild the blend, run the safety gate."""
     if not req.csv and not req.components:
         raise HTTPException(status_code=422, detail="csv 또는 components 중 하나가 필요합니다.")
@@ -305,7 +336,7 @@ def gcms_analyze(req: GcmsRequest, fmt: str = Query("json", pattern="^(json|md)$
         payload = req.csv if req.csv else {"components": req.components, "label": req.label}
         analysis = gcms.analyze(
             payload, product_type=req.product_type, volume_ml=req.volume_ml,
-            load_pct=req.load_pct, label=req.label,
+            load_pct=req.load_pct, label=req.label, column=column,
         )
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -320,6 +351,33 @@ def gcms_analyze(req: GcmsRequest, fmt: str = Query("json", pattern="^(json|md)$
         media_type="application/json",
         headers={"Content-Disposition": 'attachment; filename="olfactra-gcms.json"'},
     )
+
+
+@app.get("/api/scenarios")
+def get_scenarios() -> dict[str, Any]:
+    """The three exposure scenarios and the presets the workbench offers."""
+    return {
+        "scenarios": studio.scenarios(),
+        "presets": studio.accord_presets(),
+        "boundary_ko": studio.SCENARIO_BOUNDARY_KO,
+    }
+
+
+@app.post("/api/scenarios")
+def evaluate_scenarios(req: ScenariosRequest) -> dict[str, Any]:
+    """Judge one composition on skin leave-on, ambient diffusing and a 1% scent card."""
+    try:
+        return studio.evaluate_scenarios(
+            req.accord, load_pct_map=req.load_pct_map, volume_ml_map=req.volume_ml_map
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/ri")
+def ri_reference() -> dict[str, Any]:
+    """The literature retention-index table, its columns, thresholds and boundary."""
+    return retention.as_dict()
 
 
 @app.get("/api/library.csv", response_class=PlainTextResponse)

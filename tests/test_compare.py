@@ -53,7 +53,7 @@ def test_compare_rejects_non_formulas():
 def test_comparison_exposes_both_sides_and_deltas(comparison):
     data = comparison.as_dict()
     json.dumps(data, ensure_ascii=False)
-    assert data["schema_version"] == "0.3.0"
+    assert data["schema_version"] == "0.4.0"
     assert data["labels"] == {"a": "숲의 호흡", "b": "유향 의식"}
     for side in ("a", "b"):
         assert data[side]["status"] in {"ok", "caution", "over"}

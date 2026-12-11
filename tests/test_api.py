@@ -115,8 +115,8 @@ def test_library_csv_endpoint():
 # --------------------------------------------------------------------- v0.2.0
 def test_health_reports_the_schema_and_registry_size():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.3.0"
-    assert data["schema_version"] == "0.3.0"
+    assert data["version"] == "0.4.0"
+    assert data["schema_version"] == "0.4.0"
     assert data["indicators"] >= 12
 
 
@@ -150,7 +150,7 @@ def test_recipe_markdown_download():
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/markdown")
     assert r.text.startswith("# OLFACTRA 배합 보고서")
-    assert "## 5. 방법론·출처·경계" in r.text
+    assert "## 6. 방법론·출처·경계" in r.text
 
 
 def test_compare_endpoint_json_and_markdown():
@@ -161,7 +161,7 @@ def test_compare_endpoint_json_and_markdown():
               "accord": {"alpha-pinene": 60, "cedrol": 40}, "label": "EDP B"},
     }
     data = client.post("/api/compare", json=body).json()
-    assert data["schema_version"] == "0.3.0"
+    assert data["schema_version"] == "0.4.0"
     assert data["labels"] == {"a": "디퓨저 A", "b": "EDP B"}
     assert data["a"]["profile"]["headroom_pct"] > data["b"]["profile"]["headroom_pct"]
     assert data["summary"]
@@ -195,7 +195,7 @@ def test_gcms_endpoint_with_components():
     r = client.post("/api/gcms", json=payload)
     assert r.status_code == 200
     data = r.json()
-    assert data["schema_version"] == "0.3.0"
+    assert data["schema_version"] == "0.4.0"
     assert data["coverage"]["components_matched"] == 3
     assert data["coverage"]["components_unmatched"] == 1
     assert data["safety"]["formula"]["status"] in ("ok", "caution", "over")
@@ -219,3 +219,50 @@ def test_gcms_endpoint_rejects_empty_and_broken_input():
 def test_gcms_examples_endpoint():
     items = client.get("/api/gcms/examples").json()
     assert {i["id"] for i in items} >= {"hinoki", "lavender"}
+
+
+# ---------------------------------------------------------- v0.4.0 endpoints
+def test_scenario_catalogue_endpoint():
+    data = client.get("/api/scenarios").json()
+    assert [s["id"] for s in data["scenarios"]] == ["skin_leave_on", "ambient_diffuser", "forest_card"]
+    assert len(data["presets"]) == 3
+    assert "IFRA" in data["boundary_ko"] or "휴리스틱" in data["boundary_ko"]
+
+
+def test_scenario_evaluation_endpoint():
+    body = {"accord": {"linalool": 40, "limonene": 30, "cedrol": 25, "eugenol": 2, "camphor": 3}}
+    r = client.post("/api/scenarios", json=body)
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data["scenarios"]) == 3
+    assert data["summary"]["binding_scenario"]
+    assert data["scenarios"][0]["status"] in ("ok", "caution", "over")
+
+
+def test_scenario_endpoint_validates_input():
+    assert client.post("/api/scenarios", json={"accord": {}}).status_code == 422
+
+
+def test_ri_reference_endpoint():
+    data = client.get("/api/ri").json()
+    assert data["doi"] == "10.1063/1.3653552"
+    assert len(data["entries"]) == 43
+    assert data["coverage"]["with_db5"] == 37
+
+
+def test_gcms_column_parameter_changes_the_verdict():
+    csv = "Compound,CAS,RI (DB-Wax),Area %\nLinalool,78-70-6,1543,60\nCedrol,77-53-2,2119,40\n"
+    db5 = client.post("/api/gcms?column=db5", json={"csv": csv}).json()
+    wax = client.post("/api/gcms?column=wax", json={"csv": csv}).json()
+    assert db5["ri_summary"]["counts"]["mismatch"] == 2
+    assert wax["ri_summary"]["counts"]["verified"] == 2
+    assert wax["ri_summary"]["column"] == "wax"
+
+
+def test_health_lists_the_v04_features():
+    data = client.get("/api/health").json()
+    assert data["version"] == "0.4.0"
+    assert data["schema_version"] == "0.4.0"
+    assert {"gcms_ri_verification", "gcms_ri_candidates", "multi_scenario"} <= set(data["features"])
+    assert data["ri_reference"]["molecules_with_db5"] == 37
+    assert data["indicators"] == 22

@@ -4,23 +4,29 @@ Excel output is the one researchers actually send around, so it is written as a
 small workbook with separate sheets: the formula itself, the safety check, the
 note pyramid, a provenance sheet that states the licence and the limits of what
 the numbers mean, a ``Methodology`` sheet that carries the indicator registry
-from :mod:`olfactra_core.provenance`, and (0.3.0) a ``Balance`` sheet with the
-note-balance diagnosis and its recomputed suggestions.
+from :mod:`olfactra_core.provenance`, (0.3.0) a ``Balance`` sheet with the
+note-balance diagnosis and its recomputed suggestions, and (0.4.0) a
+``Scenarios`` sheet that compares the same concentrate on skin leave-on, ambient
+diffusing and a 1 % scent card.
 
 JSON output is a versioned bundle: ``schema_version`` names the document shape
-(currently ``"0.3.0"``) so a downstream script can tell which layout it is
+(currently ``"0.4.0"``) so a downstream script can tell which layout it is
 reading, and the methodology travels with the numbers instead of being left in a
 PDF nobody opens.
 
 The Markdown report (``formula_to_markdown`` / ``export_markdown``) is the
 human-readable counterpart: the weighing table, the safety verdict, the note
-balance diagnosis, the property profile and the provenance appendix in one file
-that renders on GitHub, in Notion or in a lab notebook.
+balance diagnosis, the property profile, the multi-scenario comparison and the
+provenance appendix in one file that renders on GitHub, in Notion or in a lab
+notebook.
 
 The GC-MS side (``gcms_to_dict`` / ``gcms_to_json`` / ``gcms_report_markdown`` /
-``write_gcms``) carries an :class:`olfactra_core.gcms.GcmsAnalysis` into the same
-versioned bundle and Markdown shape, so a chromatogram table and a hand-built
-formula arrive in the lab notebook looking the same.
+``gcms_to_xlsx`` / ``write_gcms``) carries an
+:class:`olfactra_core.gcms.GcmsAnalysis` into the same versioned bundle and
+Markdown shape — plus a ``RICheck`` sheet with ``ri_delta`` / ``ri_status`` per
+matched peak and a ``RICandidates`` sheet for the peaks that stayed unidentified
+— so a chromatogram table and a hand-built formula arrive in the lab notebook
+looking the same.
 """
 from __future__ import annotations
 
@@ -34,7 +40,7 @@ from typing import Iterable, Mapping
 from . import __version__, atlas as atlas_lib, molecule as mol_lib, provenance, studio
 
 #: document shape of the JSON bundle — bumped whenever a key changes meaning
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 RECIPE_COLUMNS = (
     "no", "material", "material_ko", "cas", "formula", "note", "share_of_concentrate_pct",
@@ -60,6 +66,11 @@ PROVENANCE = {
         "regulatory opinion. Verify before any sale or distribution."
     ),
 }
+
+
+def _accord_of(formula: studio.Formula) -> dict[str, float]:
+    """``{molecule_id: share_pct}`` of a formula (the shape the engine takes back)."""
+    return {row.id: row.share_pct for row in formula.rows}
 
 
 def recipe_rows(formula: studio.Formula) -> list[dict]:
@@ -107,6 +118,7 @@ def formula_to_dict(formula: studio.Formula, include_methodology: bool = True) -
         "allergens": formula.allergens,
         "warnings": formula.warnings,
         "balance_diagnosis": studio.balance_diagnosis(formula),
+        "scenarios": studio.evaluate_scenarios(_accord_of(formula)),
     }
     if include_methodology:
         bundle["methodology"] = provenance.as_dict()
@@ -145,6 +157,7 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
     import pandas as pd
 
     diag = studio.balance_diagnosis(formula)
+    scenarios = studio.evaluate_scenarios(_accord_of(formula))
     sheets: dict[str, "pd.DataFrame"] = {
         "Formula": pd.DataFrame(recipe_rows(formula)),
         "Carrier": pd.DataFrame(formula.carrier_rows),
@@ -188,6 +201,33 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
         ] + [
             {"kind": "flag", "item": f["code"], "text": f["detail_ko"]}
             for f in diag["flags"]
+        ]),
+        "Scenarios": pd.DataFrame([
+            {
+                "scenario": s["label_ko"],
+                "scenario_id": s["id"],
+                "ifra_category": s["ifra_category"],
+                "product_type": s["product_type_name_ko"],
+                "volume_ml": s["volume_ml"],
+                "load_pct": s["load_pct"],
+                "finished_load_pct_ww": s["finished_load_pct_ww"],
+                "status": s["status"],
+                "max_cap_ratio": s["max_cap_ratio"],
+                "headroom_pct": s["headroom_pct"],
+                "max_load_pct": s["max_load_pct"],
+                "recommended_load_pct": f"{s['recommended_load_pct']['min']:g}–{s['recommended_load_pct']['max']:g}",
+                "outside_note_bands": " | ".join(s["outside_bands"]),
+                "tight_materials": " | ".join(s["tight_materials"]),
+                "allergens": " | ".join(s["allergens"]),
+            }
+            for s in scenarios["scenarios"]
+        ] + [
+            {"scenario": "요약", "scenario_id": "summary", "ifra_category": "",
+             "product_type": "", "volume_ml": None, "load_pct": None,
+             "finished_load_pct_ww": None, "status": scenarios["summary"]["worst_status"],
+             "max_cap_ratio": None, "headroom_pct": None, "max_load_pct": None,
+             "recommended_load_pct": "", "outside_note_bands": scenarios["summary"]["summary_ko"],
+             "tight_materials": "", "allergens": ""},
         ]),
         "Methodology": pd.DataFrame([
             {
@@ -393,10 +433,30 @@ def formula_to_markdown(formula: studio.Formula, title: str | None = None) -> st
     lines += [f"- {text}" for text in diag["suggestions"]] + [""]
     lines += [f"> **균형 진단 경계** — {diag['boundary_ko']}", ""]
 
-    used = ["pubchem_record", "dilution_arithmetic", "safety_gate", "note_balance_diagnosis",
-            "note_pyramid", "logp_crippen", "tpsa_ertl", "odour_family_vector", "blend_harmony"]
+    scen = studio.evaluate_scenarios(_accord_of(formula))
     lines += [
-        "## 5. 방법론·출처·경계",
+        "## 5. 다중 노선 비교 (피부 · 공간 디퓨징 · 산림 시향)",
+        "",
+        "같은 농축액을 노출 경로가 다른 세 조건에 넣어 같은 계량 모델로 판정한 결과입니다.",
+        "",
+        "| 노선 | IFRA 참고 | 제형 | 부향률 % | 완성품 % w/w | 판정 | 상한 여유 % | 최대 부향률 % | 노트 범위 밖 |",
+        "| --- | --- | --- | ---: | ---: | --- | ---: | ---: | --- |",
+    ]
+    for s in scen["scenarios"]:
+        lines.append(
+            f"| {s['label_ko']} | {s['ifra_category']} | {s['product_type_name_ko']} | "
+            f"{s['load_pct']:g} | {s['finished_load_pct_ww']:.3f} | {s['status_ko']} | "
+            f"{s['headroom_pct']:.1f} | {s['max_load_pct']:g} | "
+            f"{', '.join(s['outside_bands']) or '—'} |"
+        )
+    lines += ["", f"{scen['summary']['summary_ko']}", "",
+              f"> **노선 비교 경계** — {scen['boundary_ko']}", ""]
+
+    used = ["pubchem_record", "dilution_arithmetic", "safety_gate", "note_balance_diagnosis",
+            "note_pyramid", "logp_crippen", "tpsa_ertl", "odour_family_vector", "blend_harmony",
+            "multi_scenario_evaluation"]
+    lines += [
+        "## 6. 방법론·출처·경계",
         "",
         "근거 등급: **측정** = 공개 데이터셋·레코드의 실측값, **유도·계산** = 공개 입력에서 "
         "정해진 방법으로 계산한 값, **휴리스틱** = 측정 대상이 없는 규칙 기반 지표.",
@@ -413,7 +473,7 @@ def formula_to_markdown(formula: studio.Formula, title: str | None = None) -> st
         "",
         provenance.markdown_references(),
         "",
-        "## 6. 재현",
+        "## 7. 재현",
         "",
         "```bash",
         "python -m olfactra_core formulate"
@@ -456,7 +516,7 @@ def gcms_report_markdown(analysis, title: str | None = None) -> str:
 
 
 def write_gcms(analysis, path: str | Path, title: str | None = None) -> Path:
-    """Write a GC-MS analysis as .json or .md (the two shapes this module emits)."""
+    """Write a GC-MS analysis as .json, .md or .xlsx."""
     out = Path(path)
     suffix = out.suffix.lower()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +524,117 @@ def write_gcms(analysis, path: str | Path, title: str | None = None) -> Path:
         out.write_text(gcms_to_json(analysis), encoding="utf-8")
     elif suffix in (".md", ".markdown"):
         out.write_text(gcms_report_markdown(analysis, title=title), encoding="utf-8")
+    elif suffix in (".xlsx", ".xlsm"):
+        return gcms_to_xlsx(analysis, out)
     else:
-        raise ValueError(f"unsupported GC-MS report format {suffix!r}; use .json or .md")
+        raise ValueError(f"unsupported GC-MS report format {suffix!r}; use .json, .md or .xlsx")
+    return out
+
+
+def gcms_to_xlsx(analysis, path: str | Path) -> Path:
+    """Write a GC-MS analysis as a workbook with a dedicated RI cross-check sheet."""
+    import pandas as pd
+
+    from . import gcms as gcms_lib  # local import: keeps the module graph flat
+
+    cov = analysis.coverage
+    ri = analysis.ri_summary or {}
+    ds = analysis.dataset
+    sheets: dict[str, "pd.DataFrame"] = {
+        "Dataset": pd.DataFrame([
+            {"key": k, "value": v} for k, v in {
+                "label": ds.label, "source": ds.source, "basis": ds.basis,
+                "basis_ko": ds.basis_label_ko, "components": len(ds.components),
+                "input_total_pct": round(ds.total_value, 3),
+                "ri_column": ri.get("column", ds.ri_column),
+                "ri_column_label_ko": ri.get("column_label_ko", ""),
+                "metadata": " | ".join(ds.metadata),
+                "notes": " | ".join(ds.notes),
+            }.items()
+        ]),
+        "Coverage": pd.DataFrame([
+            {"metric": k, "value": v if not isinstance(v, dict) else json.dumps(v, ensure_ascii=False)}
+            for k, v in cov.items()
+        ]),
+        "Matches": pd.DataFrame([
+            {
+                "no": i,
+                "component": m.component.name,
+                "cas": m.component.cas or "",
+                "cid": m.component.cid or "",
+                "value_pct": round(m.component.value_pct, 4),
+                "rt_min": m.component.rt_min,
+                "ri_input": m.component.ri,
+                "ri_column": m.component.ri_column or ds.ri_column,
+                "molecule_id": m.molecule_id or "",
+                "molecule_ko": mol_lib.get(m.molecule_id).name_ko if m.matched else "",
+                "method": m.method,
+                "identity": m.identity or "",
+                "note": mol_lib.get(m.molecule_id).note if m.matched else "",
+                "reason_ko": m.reason_ko,
+            }
+            for i, m in enumerate(analysis.matches, start=1)
+        ]),
+        "RICheck": pd.DataFrame([
+            {
+                "component": m.component.name,
+                "molecule_ko": mol_lib.get(m.molecule_id).name_ko,
+                "column": check["column"],
+                "ri_input": check["input_ri"],
+                "ri_literature": check["ref_ri"],
+                "ri_delta": check["ri_delta"],
+                "status": check["ri_status"],
+                "status_ko": check["ri_status_ko"],
+                "description_ko": check.get("ri_status_description_ko", ""),
+                "source": check["source"],
+            }
+            for m in analysis.matches if (check := m.ri_check)
+        ] or [{"component": "(RI 입력 없음)", "molecule_ko": "", "column": ri.get("column", ""),
+              "ri_input": None, "ri_literature": None, "ri_delta": None,
+              "status": "no_ref", "status_ko": "—", "description_ko": "", "source": ""}]),
+        "RICandidates": pd.DataFrame([
+            {
+                "peak": m.component.name,
+                "peak_value_pct": round(m.component.value_pct, 4),
+                "ri_input": m.component.ri,
+                "rank": j,
+                "candidate_id": c["id"],
+                "candidate_ko": c["name_ko"],
+                "literature_ri": c["ref_ri"],
+                "ri_delta": c["ri_delta"],
+            }
+            for m in analysis.matches for j, c in enumerate(m.ri_candidates, start=1)
+        ] or [{"peak": "(RI 후보 없음)", "peak_value_pct": None, "ri_input": None, "rank": None,
+              "candidate_id": "", "candidate_ko": "", "literature_ri": None, "ri_delta": None}]),
+        "Reconstruction": pd.DataFrame(analysis.composition.get("families", [])),
+        "Safety": pd.DataFrame(
+            [r.as_dict() for r in analysis.formula.rows] if analysis.formula else []
+        ),
+        "Methodology": pd.DataFrame([
+            {
+                "indicator": i.id, "label_ko": i.label_ko,
+                "evidence": provenance.KINDS[i.kind], "unit": i.unit,
+                "formula": i.formula, "boundary": i.boundary_ko,
+                "references": " | ".join(r.label for r in i.references),
+            }
+            for i in provenance.INDICATORS
+        ]),
+        "Provenance": pd.DataFrame([
+            {"key": k, "value": v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}
+            for k, v in {
+                **PROVENANCE,
+                "kind": "gcms_analysis",
+                "ri_source": ri.get("source", ""),
+                "ri_doi": ri.get("doi", ""),
+                "ri_boundary": ri.get("boundary_ko", ""),
+                "gcms_boundary": gcms_lib.BOUNDARIES["gcms"],
+                "warnings": " | ".join(analysis.warnings),
+            }.items()
+        ]),
+    }
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with pd.ExcelWriter(out, engine="openpyxl") as xl:
+        for name, df in sheets.items():
+            df.to_excel(xl, sheet_name=name[:31], index=False)
     return out

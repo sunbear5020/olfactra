@@ -86,7 +86,7 @@ def test_context_lookup_and_kind_filter():
 def test_payload_is_json_safe_and_self_consistent():
     payload = provenance.as_dict()
     json.dumps(payload, ensure_ascii=False)
-    assert payload["schema_version"] == "0.3.0"
+    assert payload["schema_version"] == "0.4.0"
     assert payload["counts"] == provenance.counts()
     assert len(payload["indicators"]) == len(provenance.INDICATORS)
     assert {k["id"] for k in payload["kinds"]} == set(provenance.KINDS)
@@ -120,4 +120,4 @@ def test_gcms_and_balance_indicators_are_registered():
 def test_indicator_count_and_kind_counts():
     counts = provenance.counts()
     assert counts["measured"] >= 5 and counts["derived"] >= 7 and counts["heuristic"] >= 7
-    assert sum(counts.values()) == len(provenance.INDICATORS) == 19
+    assert sum(counts.values()) == len(provenance.INDICATORS) == 22

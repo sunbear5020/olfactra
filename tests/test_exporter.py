@@ -57,12 +57,12 @@ def test_library_tables():
 # ------------------------------------------------------------------ v0.2.0 reports
 def test_json_bundle_declares_its_schema(sample_formula):
     data = json.loads(exporter.formula_to_json(sample_formula))
-    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.3.0"
-    assert data["meta"]["schema_version"] == "0.3.0"
-    assert data["meta"]["version"] == "0.3.0"
+    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.4.0"
+    assert data["meta"]["schema_version"] == "0.4.0"
+    assert data["meta"]["version"] == "0.4.0"
     # the methodology travels with the numbers
     methodology = data["methodology"]
-    assert methodology["schema_version"] == "0.3.0"
+    assert methodology["schema_version"] == "0.4.0"
     assert len(methodology["indicators"]) >= 12
     assert {k["id"] for k in methodology["kinds"]} == {"measured", "derived", "heuristic"}
 
@@ -70,7 +70,7 @@ def test_json_bundle_declares_its_schema(sample_formula):
 def test_json_can_omit_the_methodology_for_size(sample_formula):
     lean = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
     assert "methodology" not in lean
-    assert lean["schema_version"] == "0.3.0"
+    assert lean["schema_version"] == "0.4.0"
     assert lean["formula"]["product_type"] == "edp"
 
 
@@ -90,11 +90,11 @@ def test_xlsx_has_a_methodology_sheet(sample_formula, tmp_path):
 def test_markdown_report_has_every_section(sample_formula):
     text = exporter.formula_to_markdown(sample_formula)
     for heading in ("# OLFACTRA 배합 보고서", "## 1. 계량표", "## 2. 노트 피라미드",
-                    "## 3. 물성 프로파일", "## 4. 안전 판정", "## 5. 방법론·출처·경계",
-                    "## 6. 재현"):
+                    "## 3. 물성 프로파일", "## 4. 안전 판정", "## 6. 방법론·출처·경계",
+                    "## 7. 재현"):
         assert heading in text, heading
     assert "리날룰" in text
-    assert "schema `0.3.0`" in text
+    assert "schema `0.4.0`" in text
     assert "python -m olfactra_core formulate" in text
     assert "FEI · HEL" in text
     # the property profile is present and labelled as derived
@@ -156,8 +156,82 @@ def test_gcms_exports_roundtrip(tmp_path, sample_formula):
     assert data["schema_version"] == exporter.SCHEMA_VERSION
     md = exporter.gcms_report_markdown(analysis)
     assert md.startswith("# OLFACTRA GC-MS 조성 분석")
-    for suffix in (".json", ".md"):
+    for suffix in (".json", ".md", ".xlsx"):
         path = exporter.write_gcms(analysis, tmp_path / f"gcms{suffix}")
         assert path.exists() and path.stat().st_size > 500
     with pytest.raises(ValueError):
-        exporter.write_gcms(analysis, tmp_path / "gcms.xlsx")
+        exporter.write_gcms(analysis, tmp_path / "gcms.pdf")
+
+
+# ------------------------------------------------------- v0.4.0 scenarios / RI
+def test_formula_bundle_carries_the_scenario_comparison(sample_formula):
+    from olfactra_core import studio
+    data = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
+    scen = data["scenarios"]
+    assert [s["id"] for s in scen["scenarios"]] == ["skin_leave_on", "ambient_diffuser", "forest_card"]
+    for row in scen["scenarios"]:
+        assert row["status"] in ("ok", "caution", "over")
+        assert row["max_load_pct"] > 0
+    assert scen["summary"]["binding_scenario"] in {s["id"] for s in scen["scenarios"]}
+    # the arithmetic must be the studio's, not a second model
+    direct = studio.evaluate_scenarios({r.id: r.share_pct for r in sample_formula.rows})
+    assert [s["max_load_pct"] for s in scen["scenarios"]] == [s["max_load_pct"] for s in direct["scenarios"]]
+
+
+def test_markdown_report_has_a_scenario_section(sample_formula):
+    text = exporter.formula_to_markdown(sample_formula)
+    assert "## 5. 다중 노선 비교" in text
+    assert "IFRA Cat.4" in text and "IFRA Cat.10A" in text
+    assert "시향지" in text
+    assert "노선 비교 경계" in text
+
+
+def test_xlsx_has_a_scenarios_sheet(sample_formula, tmp_path):
+    import openpyxl
+    path = exporter.formula_to_xlsx(sample_formula, tmp_path / "recipe.xlsx")
+    wb = openpyxl.load_workbook(path)
+    assert "Scenarios" in wb.sheetnames
+    ws = wb["Scenarios"]
+    header = [c.value for c in ws[1]]
+    for column in ("scenario", "ifra_category", "status", "headroom_pct", "max_load_pct"):
+        assert column in header
+    assert ws.max_row >= 4
+
+
+def test_gcms_xlsx_has_ri_sheets(tmp_path):
+    import openpyxl
+    from olfactra_core import gcms
+    analysis = gcms.analyze(
+        "Compound,CAS,RI (DB-5),Area %\nLinalool,78-70-6,1099,60\nCedrol,77-53-2,1600,20\nElemol,639-99-6,1549,20\n",
+        load_pct=20,
+    )
+    path = exporter.gcms_to_xlsx(analysis, tmp_path / "gcms.xlsx")
+    wb = openpyxl.load_workbook(path)
+    for sheet in ("RICheck", "RICandidates", "Matches", "Methodology", "Provenance"):
+        assert sheet in wb.sheetnames
+    ws = wb["RICheck"]
+    header = [c.value for c in ws[1]]
+    assert {"ri_input", "ri_literature", "ri_delta", "status"} <= set(header)
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    assert {r[0] for r in rows} >= {"Linalool", "Cedrol"}
+    assert any(r[0] == "Elemol" for r in wb["RICandidates"].iter_rows(min_row=2, values_only=True))
+
+
+def test_gcms_xlsx_without_ri_keeps_the_sheet(tmp_path):
+    import openpyxl
+    from olfactra_core import gcms
+    analysis = gcms.analyze("Compound,Area %\nLinalool,100\n")
+    path = exporter.gcms_to_xlsx(analysis, tmp_path / "gcms.xlsx")
+    wb = openpyxl.load_workbook(path)
+    assert wb["RICheck"].max_row == 2
+    assert wb["RICandidates"].max_row == 2
+
+
+def test_json_schema_is_0_4_0_everywhere():
+    from olfactra_core import compare, gcms, provenance
+    assert exporter.SCHEMA_VERSION == "0.4.0"
+    assert gcms.SCHEMA_VERSION == "0.4.0"
+    assert provenance.as_dict()["schema_version"] == "0.4.0"
+    a = __import__("olfactra_core").studio.formulate("edp", 50, 20, {"linalool": 60, "cedrol": 40})
+    b = __import__("olfactra_core").studio.formulate("edt", 50, 10, {"limonene": 60, "cedrol": 40})
+    assert compare.compare_formulas(a, b).as_dict()["schema_version"] == "0.4.0"

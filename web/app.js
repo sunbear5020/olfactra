@@ -34,9 +34,10 @@
   var state = {
     tab: "id",
     id: { mood: null, season: null, space: null, style: null },
-    studio: { product: "reed_diffuser", volume: 100, load: null, items: [], source: "" },
+    studio: { product: "reed_diffuser", volume: 100, load: null, items: [], source: "", scenario: null },
     compare: { accord: null, product: null, volume: 50, load: null },
-    gcms: { demo: null, product: "reed_diffuser", volume: 100, load: null, label: "", result: null },
+    gcms: { demo: null, product: "reed_diffuser", volume: 100, load: null, label: "", result: null,
+            column: "db5" },
     atlas: { q: "", cat: null, selected: null },
     mol: { selected: "alpha-pinene", family: null, cell: null }
   };
@@ -793,6 +794,7 @@
       safety.className = "safety";
       safety.innerHTML = "<h4>안전 판정</h4><p>계산할 배합이 없습니다.</p>";
       renderBalance(null);
+      renderScenarios(null);
       return;
     }
     summary.innerHTML = [
@@ -833,6 +835,7 @@
       "<ul>" + f.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
 
     renderBalance(f);
+    renderScenarios(f);
 
     var p = propProfile(f);
     var propHost = byId("studio-properties");
@@ -903,9 +906,9 @@
 
   function studioJson(f) {
     var bundle = {
-      schema_version: "0.3.0",
+      schema_version: D.meta.schema_version,
       meta: {
-        project: "OLFACTRA", version: D.meta.version, schema_version: "0.3.0", license: "MIT",
+        project: "OLFACTRA", version: D.meta.version, schema_version: D.meta.schema_version, license: "MIT",
         copyright: D.meta.copyright, generated: new Date().toISOString().slice(0, 10),
         science_boundary: D.meta.science_boundary, safety_boundary: D.meta.safety_boundary
       },
@@ -924,7 +927,8 @@
       },
       property_profile: propProfile(f),
       allergens: f.allergens,
-      warnings: f.warnings
+      warnings: f.warnings,
+      scenarios: evaluateScenarios(state.studio.items)
     };
     if (D.provenance) bundle.methodology = D.provenance;
     return JSON.stringify(bundle, null, 2);
@@ -1035,7 +1039,7 @@
     var pa = cmp.a.profile, pb = cmp.b.profile, d = cmp.deltas;
     var out = [];
     out.push("# OLFACTRA — 배합 비교 보고서", "",
-      "- 버전: **" + D.meta.version + "** · schema 0.3.0 · MIT",
+      "- 버전: **" + D.meta.version + "** · schema " + D.meta.schema_version + " · MIT",
       "- A: **" + cmp.a.label + "** — " + cmp.a.formula.pt.name_ko + " " + fmt(cmp.a.formula.vol) + " mL, 부향률 " + fmt(cmp.a.formula.load) + "%",
       "- B: **" + cmp.b.label + "** — " + cmp.b.formula.pt.name_ko + " " + fmt(cmp.b.formula.vol) + " mL, 부향률 " + fmt(cmp.b.formula.load) + "%",
       "", "## 1. 요약", "");
@@ -1211,7 +1215,7 @@
       download(base + ".md", compareMarkdown(cmp), "text/markdown;charset=utf-8");
     } else {
       download(base + ".json", JSON.stringify({
-        schema_version: "0.3.0",
+        schema_version: D.meta.schema_version,
         labels: { a: cmp.a.label, b: cmp.b.label },
         a: { product_type: cmp.a.formula.pt.id, volume_ml: cmp.a.formula.vol, load_pct: cmp.a.formula.load,
              status: cmp.a.formula.status, profile: cmp.a.profile },
@@ -1836,6 +1840,203 @@
     };
   }
 
+  /* ========================================================= SCENARIOS (v0.4) */
+  // Mirrors olfactra_core.studio.evaluate_scenarios: one concentrate, three
+  // exposure routes, the same formulation arithmetic and the same safety gate.
+  function scenarioBandLabels(diag) {
+    return diag.flags.filter(function (fl) { return /_(heavy|thin)$/.test(fl.code); })
+      .map(function (fl) {
+        var label = fl.note ? NOTE_LABEL[fl.note] : "";
+        return label + (/_heavy$/.test(fl.code) ? " 편중" : " 부족");
+      });
+  }
+
+  function evaluateScenarios(items) {
+    var rows = [];
+    (D.scenarios || []).forEach(function (s) {
+      var f = buildFormula(s.product_type, s.volume_ml, s.load_pct, items);
+      if (!f) return;
+      var d = balanceDiagnosis(f);
+      var worst = f.rows.reduce(function (m, r) { return Math.max(m, r.ratio); }, 0);
+      rows.push({
+        id: s.id, label_ko: s.label_ko, label_en: s.label_en, purpose_ko: s.purpose_ko,
+        ifra_category: s.ifra_category, product_type: s.product_type,
+        product_type_name_ko: s.product_type_name_ko, exposure: s.exposure, cap_scale: s.cap_scale,
+        volume_ml: s.volume_ml, load_pct: s.load_pct,
+        finished_load_pct_ww: Math.round(f.finishedLoad * 1000) / 1000,
+        status: f.status, status_ko: statusKo(f.status),
+        max_cap_ratio: Math.round(worst * 1000) / 1000,
+        headroom_pct: Math.round(Math.max(0, 1 - worst) * 1000) / 10,
+        max_load_pct: d.load_ceiling,
+        recommended_load_pct: s.recommended_load_pct,
+        within_recommended_load: (s.load_pct >= s.recommended_load_pct.min && s.load_pct <= s.recommended_load_pct.max),
+        recommended_range_safe: d.load_ceiling >= s.recommended_load_pct.max,
+        allergens: f.allergens.slice(), warnings: f.warnings.length,
+        note_share_pct: d.note_share_pct, balance_flags: d.flags.map(function (fl) { return fl.code; }),
+        outside_bands: scenarioBandLabels(d),
+        tight_materials: d.tight.map(function (t) { return t.name; }),
+        headroom_limited_by: (function () {
+          var top = null;
+          f.rows.forEach(function (r) { if (!top || r.ratio > top.ratio) top = r; });
+          return top ? top.m.name_ko : null;
+        })()
+      });
+    });
+    if (!rows.length) return null;
+    var byLoad = rows.slice().sort(function (a, b) { return a.max_load_pct - b.max_load_pct; });
+    var binding = byLoad[0], loosest = byLoad[byLoad.length - 1];
+    var roomiest = rows.slice().sort(function (a, b) { return b.headroom_pct - a.headroom_pct; })[0];
+    var statusLine = rows.map(function (r) { return r.label_ko + " " + r.status_ko; }).join(" · ");
+    return {
+      materials: state.studio.items.length,
+      scenarios: rows,
+      summary: {
+        binding_scenario: binding.id, binding_scenario_ko: binding.label_ko,
+        lowest_max_load_pct: binding.max_load_pct,
+        loosest_scenario: loosest.id, loosest_scenario_ko: loosest.label_ko,
+        highest_max_load_pct: loosest.max_load_pct,
+        roomiest_at_default: roomiest.id, roomiest_at_default_ko: roomiest.label_ko,
+        highest_headroom_pct: roomiest.headroom_pct,
+        worst_status: rows.some(function (r) { return r.status === "over"; }) ? "over"
+          : (rows.some(function (r) { return r.status === "caution"; }) ? "caution" : "ok"),
+        status_line_ko: statusLine,
+        summary_ko: "같은 조성으로 상한을 지키며 넣을 수 있는 부향률은 " + binding.label_ko +
+          "에서 가장 낮고 (" + fmt(binding.max_load_pct) + "%), " + loosest.label_ko +
+          "에서 가장 높습니다(" + fmt(loosest.max_load_pct) + "%). 기본 조건 판정: " + statusLine + "."
+      },
+      boundary_ko: D.scenario_boundary || ""
+    };
+  }
+
+  function renderScenarios(f) {
+    var host = byId("studio-scenarios");
+    if (!host) return;
+    if (!f) { host.innerHTML = ""; return; }
+    var res = evaluateScenarios(state.studio.items);
+    state.studio.scenario = res;
+    if (!res) { host.innerHTML = ""; return; }
+    var rows = res.scenarios.map(function (s) {
+      var outside = s.outside_bands.length ? esc(s.outside_bands.join(", ")) : '<span style="color:var(--muted)">—</span>';
+      return "<tr class=\"scenario-row " + s.status + "\">" +
+        "<td><b>" + esc(s.label_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(s.ifra_category) + "</span></td>" +
+        '<td>' + esc(s.product_type_name_ko) + "</td>" +
+        '<td class="num">' + fmt(s.load_pct) + "%</td>" +
+        '<td><span class="status-pill ' + s.status + '">' + esc(s.status_ko) + "</span></td>" +
+        '<td class="num">' + fmt(s.headroom_pct, 1) + "%</td>" +
+        '<td class="num"><b>' + fmt(s.max_load_pct) + "%</b>" +
+          (s.recommended_range_safe ? "" : '<br><span class="mono" style="color:var(--warn)">권장 상한 초과</span>') + "</td>" +
+        "<td>" + outside + "</td></tr>";
+    }).join("");
+    host.innerHTML = '<h4>다중 노선 일괄 비교 <span class="tag-heuristic">휴리스틱</span></h4>' +
+      '<div class="table-wrap"><table class="data-table scenario-table"><thead><tr>' +
+      '<th>노선</th><th>제형</th><th class="num">부향률</th><th>판정</th>' +
+      '<th class="num">상한 여유</th><th class="num">최대 부향률</th><th>노트 범위 밖</th>' +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+      '<p class="balance-meta">' + esc(res.summary.summary_ko) + "</p>" +
+      '<p class="tiny-note">' + esc(res.boundary_ko) + "</p>";
+  }
+
+  /* -------------------------------------------- presets & saved accords (0.4) */
+  var SAVED_KEY = "olfactra.accords.v1";
+
+  function savedAccords() {
+    try {
+      var raw = localStorage.getItem(SAVED_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function writeSavedAccords(list) {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ }
+  }
+
+  function renderPresets() {
+    var host = byId("studio-presets");
+    if (!host) return;
+    var presets = D.accord_presets || [];
+    host.innerHTML = presets.map(function (p) {
+      return '<button type="button" class="btn ghost small preset-btn" data-preset="' + esc(p.id) + '" ' +
+        'title="' + esc(p.description_ko) + '">' + esc(p.name_ko) +
+        (p.status_at_hint ? ' <span class="preset-status ' + p.status_at_hint + '">' + statusKo(p.status_at_hint) + "</span>" : "") +
+        "</button>";
+    }).join("");
+    $$("#studio-presets [data-preset]").forEach(function (btn) {
+      btn.addEventListener("click", function () { loadPreset(btn.getAttribute("data-preset")); });
+    });
+  }
+
+  function loadPreset(id) {
+    var preset = null;
+    (D.accord_presets || []).forEach(function (p) { if (p.id === id) preset = p; });
+    if (!preset) return;
+    state.studio.items = Object.keys(preset.materials).map(function (mid) {
+      return { id: mid, share: preset.materials[mid] };
+    });
+    state.studio.product = preset.product_hint;
+    state.studio.load = preset.load_pct;
+    state.studio.source = preset.name_ko;
+    byId("studio-product").value = state.studio.product;
+    renderStudio();
+    saveStudio();
+  }
+
+  function renderSavedAccords() {
+    var sel = byId("studio-saved");
+    if (!sel) return;
+    var list = savedAccords();
+    sel.innerHTML = '<option value="">저장한 아코드…</option>' + list.map(function (a, i) {
+      return '<option value="' + i + '">' + esc(a.name) + " · " + a.items.length + "종" +
+        (a.product && PRODUCT[a.product] ? " · " + esc(PRODUCT[a.product].name_ko) : "") + "</option>";
+    }).join("");
+  }
+
+  function saveNamedAccord() {
+    var input = byId("studio-accord-name");
+    if (!input) return;
+    var name = String(input.value || "").trim();
+    if (!name) { input.focus(); return; }
+    if (!state.studio.items.length) return;
+    var list = savedAccords();
+    var entry = {
+      name: name.slice(0, 60), items: state.studio.items.map(function (it) {
+        return { id: it.id, share: Number(it.share) };
+      }),
+      product: state.studio.product, load: state.studio.load,
+      savedAt: new Date().toISOString().slice(0, 10)
+    };
+    var existing = -1;
+    list.forEach(function (a, i) { if (a.name === entry.name) existing = i; });
+    if (existing >= 0) list[existing] = entry; else list.unshift(entry);
+    writeSavedAccords(list.slice(0, 40));
+    input.value = "";
+    renderSavedAccords();
+  }
+
+  function loadNamedAccord() {
+    var sel = byId("studio-saved");
+    if (!sel || sel.value === "") return;
+    var list = savedAccords();
+    var entry = list[Number(sel.value)];
+    if (!entry) return;
+    state.studio.items = (entry.items || []).filter(function (it) { return MOL[it.id]; })
+      .map(function (it) { return { id: it.id, share: Number(it.share) }; });
+    state.studio.product = PRODUCT[entry.product] ? entry.product : state.studio.product;
+    state.studio.load = (entry.load == null) ? null : Number(entry.load);
+    state.studio.source = entry.name;
+    byId("studio-product").value = state.studio.product;
+    renderStudio(); saveStudio();
+  }
+
+  function deleteNamedAccord() {
+    var sel = byId("studio-saved");
+    if (!sel || sel.value === "") return;
+    var list = savedAccords();
+    list.splice(Number(sel.value), 1);
+    writeSavedAccords(list);
+    renderSavedAccords();
+  }
+
   function renderBalance(f) {
     var host = byId("studio-balance-report");
     if (!host) return;
@@ -1943,7 +2144,8 @@
   }
 
   function gcmsIndexes(map) {
-    var out = { name: null, area: null, conc: null, cas: null, cid: null, rt: null };
+    var out = { name: null, area: null, conc: null, cas: null, cid: null, rt: null,
+                ri: null, riDb5: null, riWax: null };
     Object.keys(map).forEach(function (i) {
       var f = map[i];
       if (f === "name") out.name = Number(i);
@@ -1952,11 +2154,84 @@
       else if (f === "cas") out.cas = Number(i);
       else if (f === "cid") out.cid = Number(i);
       else if (f === "rt_min") out.rt = Number(i);
+      else if (f === "ri") out.ri = Number(i);
+      else if (f === "ri_db5") out.riDb5 = Number(i);
+      else if (f === "ri_wax") out.riWax = Number(i);
     });
     return out;
   }
 
-  function gcmsParse(text) {
+  /* ------------------------------------------------ retention index (v0.4) */
+  // Mirrors olfactra_core.retention: literature averages from Babushok,
+  // Linstrom & Zenkevich 2011 (NIST), Δ thresholds and the ±30 candidate window.
+  var RI = D.retention || null;
+  var RI_STATUS_KO = (RI && RI.status_labels) ||
+    { verified: "일치", caution: "주의", mismatch: "불일치", no_ref: "문헌값 없음" };
+  var RI_THR = (RI && RI.thresholds) ||
+    { verified_max: 20, caution_max: 50, candidate_window: 30 };
+
+  function riColumn() { return state.gcms.column === "wax" ? "wax" : "db5"; }
+
+  function riRef(id, column) {
+    var e = RI && RI.entries ? RI.entries[id] : null;
+    if (!e) return null;
+    var v = e[column === "wax" ? "wax" : "db5"];
+    return (v == null) ? null : v;
+  }
+
+  function riColumnLabel(column) {
+    var list = (RI && RI.columns) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === column) return list[i].label_ko;
+    return column;
+  }
+
+  function riVerify(id, value, column) {
+    var col = column === "wax" ? "wax" : "db5";
+    var ref = riRef(id, col);
+    var out = { column: col, column_label_ko: riColumnLabel(col), input_ri: value, ref_ri: ref,
+                ri_delta: null, ri_status: "no_ref", ri_status_ko: RI_STATUS_KO.no_ref };
+    if (value == null) return out;
+    if (ref == null) return out;
+    var d = Math.round((value - ref) * 10) / 10;
+    var st = Math.abs(d) <= RI_THR.verified_max ? "verified"
+      : (Math.abs(d) <= RI_THR.caution_max ? "caution" : "mismatch");
+    out.ri_delta = d;
+    out.ri_status = st;
+    out.ri_status_ko = RI_STATUS_KO[st];
+    var e = RI.entries[id];
+    if (e && e.note_ko) out.ref_note_ko = e.note_ko;
+    return out;
+  }
+
+  function riCandidates(value, column, limit) {
+    var col = column === "wax" ? "wax" : "db5";
+    if (value == null || !RI || !RI.entries) return [];
+    var win = RI_THR.candidate_window || 30;
+    var out = [];
+    Object.keys(RI.entries).forEach(function (id) {
+      var ref = riRef(id, col);
+      if (ref == null) return;
+      var d = Math.round((value - ref) * 10) / 10;
+      if (Math.abs(d) > win) return;
+      var m = MOL[id];
+      if (!m) return;
+      out.push({ id: id, name: m.name, name_ko: m.name_ko, ref_ri: ref, ri_delta: d,
+                 distance: Math.abs(d), column: col });
+    });
+    out.sort(function (a, b) { return (a.distance - b.distance) || a.name.localeCompare(b.name); });
+    return out.slice(0, limit || 3);
+  }
+
+  function riBadge(check) {
+    if (!check || check.input_ri == null) return "—";
+    var cls = "ri-pill " + check.ri_status;
+    var delta = (check.ri_delta == null) ? "" : "Δ" + (check.ri_delta > 0 ? "+" : "") + fmt(check.ri_delta, 1);
+    return '<span class="' + cls + '" title="' + esc(check.column_label_ko || "") + '">' +
+      esc(check.ri_status_ko) + (delta ? " " + esc(delta) : "") + "</span>";
+  }
+
+  function gcmsParse(text, column) {
+    var riDefault = column === "wax" ? "wax" : "db5";
     var lines = String(text || "").replace(/^\ufeff/, "").split(/\r?\n/);
     var metadata = [], notes = [], headerIdx = -1, delim = ",", cells = [], map = null;
     for (var i = 0; i < lines.length; i++) {
@@ -1999,6 +2274,20 @@
           var v = gcmsNumber(row2[map.cid]); return (v != null && v === Math.floor(v)) ? v : null;
         })() : null,
         rt: (map.rt != null) ? gcmsNumber(row2[map.rt]) : null,
+        ri: (function () {
+          var idx = [map.riDb5, map.riWax, map.ri];
+          for (var k = 0; k < idx.length; k++) {
+            if (idx[k] == null) continue;
+            var v = gcmsNumber(row2[idx[k]]);
+            if (v != null && v > 0) return v;
+          }
+          return null;
+        })(),
+        ri_col: (function () {
+          if (map.riDb5 != null && gcmsNumber(row2[map.riDb5]) > 0) return "db5";
+          if (map.riWax != null && gcmsNumber(row2[map.riWax]) > 0) return "wax";
+          return (map.ri != null) ? riDefault : null;
+        })(),
         row: j + 1
       });
     }
@@ -2008,29 +2297,40 @@
       notes.push("입력 조성 합계가 " + fmt(total, 2) + "%입니다 — 재구성에서는 매칭된 성분끼리 100%로 다시 정규화합니다.");
     }
     return { components: components, basis: basis, metadata: metadata, notes: notes,
-             columns: cells.join(" | "), total: total };
+             columns: cells.join(" | "), total: total, riColumn: riDefault };
   }
 
-  function gcmsMatch(c) {
+  function gcmsMatch(c, column) {
+    var res;
     if (c.cid != null && G && G.cid_index[String(c.cid)]) {
-      return { id: G.cid_index[String(c.cid)], method: "cid", methodLabel: "CID 일치", identity: "measured" };
+      res = { id: G.cid_index[String(c.cid)], method: "cid", methodLabel: "CID 일치", identity: "measured" };
+    } else {
+      var casKey = c.cas ? c.cas.replace(/[^0-9]/g, "") : "";
+      if (casKey.length >= 5 && G && G.cas_index[casKey]) {
+        res = { id: G.cas_index[casKey], method: "cas", methodLabel: "CAS 일치", identity: "measured" };
+      } else {
+        var hit = G && G.name_index[normName(c.name)];
+        if (hit) {
+          res = { id: hit.id, method: hit.method, methodLabel: hit.method === "synonym" ? "동의어 일치" : "이름 일치",
+                  identity: "derived", note_ko: hit.note_ko || "" };
+        } else {
+          var reason = "라이브러리에 없는 성분";
+          if (c.cid != null) reason += " (CID " + c.cid + "도 없음)";
+          if (c.cas) reason += " (CAS " + c.cas + "도 없음)";
+          res = { id: null, method: "none", methodLabel: "미매칭", reason: reason };
+        }
+      }
     }
-    var casKey = c.cas ? c.cas.replace(/[^0-9]/g, "") : "";
-    if (casKey.length >= 5 && G && G.cas_index[casKey]) {
-      return { id: G.cas_index[casKey], method: "cas", methodLabel: "CAS 일치", identity: "measured" };
+    var col = c.ri_col || column || riColumn();
+    if (c.ri != null) {
+      if (res.id) res.ri_check = riVerify(res.id, c.ri, col);
+      else res.ri_candidates = riCandidates(c.ri, col);
     }
-    var hit = G && G.name_index[normName(c.name)];
-    if (hit) {
-      return { id: hit.id, method: hit.method, methodLabel: hit.method === "synonym" ? "동의어 일치" : "이름 일치",
-               identity: "derived", note_ko: hit.note_ko || "" };
-    }
-    var reason = "라이브러리에 없는 성분";
-    if (c.cid != null) reason += " (CID " + c.cid + "도 없음)";
-    if (c.cas) reason += " (CAS " + c.cas + "도 없음)";
-    return { id: null, method: "none", methodLabel: "미매칭", reason: reason };
+    return res;
   }
 
-  function gcmsAnalyze(matches, dataset, product, volume, loadPct) {
+  function gcmsAnalyze(matches, dataset, product, volume, loadPct, column) {
+    var col = column === "wax" ? "wax" : (dataset && dataset.riColumn) || "db5";
     var totalValue = dataset.components.reduce(function (s, c) { return s + c.value; }, 0) || 1;
     var matched = matches.filter(function (m) { return m.id; });
     var matchedValue = matched.reduce(function (s, m) { return s + m.component.value; }, 0);
@@ -2053,6 +2353,28 @@
       measured: matched.filter(function (m) { return m.identity === "measured"; }).length,
       derived: matched.filter(function (m) { return m.identity === "derived"; }).length,
       byMethod: byMethod
+    };
+
+    var riChecks = matches.filter(function (m) { return m.ri_check; }).map(function (m) { return m.ri_check; });
+    var candPeaks = matches.filter(function (m) { return !m.id && m.ri_candidates && m.ri_candidates.length; });
+    var riCounts = { verified: 0, caution: 0, mismatch: 0, no_ref: 0 };
+    riChecks.forEach(function (c) { if (riCounts[c.ri_status] != null) riCounts[c.ri_status] += 1; });
+    var withRi = dataset.components.filter(function (c) { return c.ri != null; }).length;
+    coverage.withRi = withRi;
+    coverage.riVerified = riCounts.verified;
+    coverage.riCaution = riCounts.caution;
+    coverage.riMismatch = riCounts.mismatch;
+    coverage.riNoRef = riCounts.no_ref;
+    coverage.riCandidatePeaks = candPeaks.length;
+    var riSummary = {
+      column: col, column_label_ko: riColumnLabel(col),
+      source: (RI && RI.source) || "", doi: (RI && RI.doi) || "",
+      components_with_ri: withRi, checked: riChecks.length, counts: riCounts,
+      candidate_peaks: candPeaks.length,
+      candidates_offered: candPeaks.reduce(function (s, m) { return s + m.ri_candidates.length; }, 0),
+      window: RI_THR.candidate_window,
+      thresholds: { verified_max: RI_THR.verified_max, caution_max: RI_THR.caution_max },
+      boundary_ko: (RI && RI.boundary_ko) || ""
     };
 
     var items = Object.keys(normalised).map(function (id) { return { id: id, share: normalised[id] }; });
@@ -2098,7 +2420,7 @@
 
     return {
       dataset: dataset, matches: matches, coverage: coverage, shares: normalised,
-      formula: f, composition: composition, warnings: warnings,
+      formula: f, composition: composition, warnings: warnings, riSummary: riSummary,
       diagnosis: f ? balanceDiagnosis(f) : null,
       product: product, volume: volume, load: f ? f.load : (loadPct == null ? PRODUCT[product].load_default : loadPct)
     };
@@ -2113,15 +2435,16 @@
     }
     var dataset;
     try {
-      dataset = gcmsParse(text);
+      dataset = gcmsParse(text, state.gcms.column);
     } catch (e) {
       gcmsError(e.message || String(e));
       return;
     }
     var product = state.gcms.product;
-    var matches = dataset.components.map(function (c) { return { component: c, match: gcmsMatch(c) }; })
+    var matches = dataset.components.map(function (c) { return { component: c, match: gcmsMatch(c, state.gcms.column) }; })
       .map(function (x) { var o = x.match; o.component = x.component; return o; });
-    applyGcmsResult(gcmsAnalyze(matches, dataset, product, state.gcms.volume, state.gcms.load));
+    applyGcmsResult(gcmsAnalyze(matches, dataset, product, state.gcms.volume, state.gcms.load,
+      state.gcms.column));
   }
 
   function applyGcmsResult(res) {
@@ -2138,7 +2461,7 @@
     if (summary) summary.innerHTML = '<div class="gcms-error">' + esc(msg) + "</div>";
     state.gcms.result = null;
     var tbody = $("#gcms-table tbody");
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="placeholder">조성표를 읽지 못했습니다.</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="placeholder">조성표를 읽지 못했습니다.</td></tr>';
   }
 
   function gcmsRender() {
@@ -2149,25 +2472,32 @@
     var famHost = byId("gcms-families");
     var noteHost = byId("gcms-notes");
     var safety = byId("gcms-safety");
+    var riHost = byId("gcms-ri");
     if (!summary) return;
     if (!res) {
       summary.innerHTML = "";
-      if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr>';
+      if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr>';
       if (unmatched) unmatched.innerHTML = "";
       if (famHost) famHost.innerHTML = "";
       if (noteHost) noteHost.innerHTML = "";
+      if (riHost) riHost.innerHTML = "";
       if (safety) { safety.className = "safety"; safety.innerHTML = ""; }
       return;
     }
     var cov = res.coverage;
-    summary.innerHTML = [
+    var riS = res.riSummary || null;
+    var statRows = [
       ["성분", fmt(cov.total), "개"],
       ["매칭", fmt(cov.matched), "개 · " + fmt(cov.countPct, 1) + "%"],
       ["매칭 면적", fmt(cov.matchedArea, 1), "%"],
       ["미매칭", fmt(cov.unmatched), "개"],
       ["재구성 원료", fmt(res.composition.materials), "종"],
       ["판정", res.formula ? statusKo(res.formula.status) : "—", ""]
-    ].map(function (row) {
+    ];
+    if (riS && riS.checked) {
+      statRows.splice(5, 0, ["RI 일치", fmt(riS.counts.verified) + "/" + fmt(riS.checked), "종"]);
+    }
+    summary.innerHTML = statRows.map(function (row) {
       return '<div class="stat"><div class="k">' + esc(row[0]) + '</div><div class="v">' + esc(row[1]) +
         (row[2] ? '<span class="u">' + esc(row[2]) + "</span>" : "") + "</div></div>";
     }).join("") +
@@ -2178,8 +2508,19 @@
       tbody.innerHTML = res.matches.map(function (m) {
         var c = m.component;
         var mol = m.id ? MOL[m.id] : null;
+        var riCell = "—";
+        if (m.ri_check) {
+          riCell = fmt(m.ri_check.input_ri, 0) + " / " + (m.ri_check.ref_ri == null ? "—" : fmt(m.ri_check.ref_ri, 0));
+        } else if (c.ri != null) {
+          riCell = fmt(c.ri, 0) + " / —";
+        }
+        var riCellHtml = riCell;
+        if (m.ri_check) riCellHtml += "<br>" + riBadge(m.ri_check);
+        else if (c.ri != null && !m.id) riCellHtml += '<br><span class="ri-pill candidate">후보 ' + m.ri_candidates.length + "</span>";
+        else if (c.ri != null) riCellHtml += '<br><span class="ri-pill no_ref">문헌값 없음</span>';
         return "<tr><td><b>" + esc(c.name) + "</b>" + (c.rt != null ? '<br><span class="mono" style="color:var(--muted)">RT ' + fmt(c.rt, 2) + "</span>" : "") + "</td>" +
           "<td>" + esc(c.cas || "—") + '</td><td class="num">' + fmt(c.value, 2) + "</td>" +
+          '<td class="ri-cell">' + riCellHtml + "</td>" +
           "<td>" + (mol ? "<b>" + esc(mol.name_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(mol.name) + "</span>" : "—") + "</td>" +
           "<td>" + (m.id ? '<span class="method-pill">' + esc(m.methodLabel) + "</span>" +
             ' <span class="tag-evidence">' + (m.identity === "measured" ? "측정 동정" : "유도 동정") + "</span>"
@@ -2192,9 +2533,37 @@
       var um = res.matches.filter(function (m) { return !m.id; });
       unmatched.innerHTML = um.length
         ? "<h4>미매칭 성분 (계산에서 제외)</h4><ul class=\"unmatched-list\">" + um.map(function (m) {
-            return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(m.reason) + "</li>";
-          }).join("") + "</ul><p class=\"tiny-note\">라이브러리에 없는 피크는 비슷한 분자로 대체하지 않고 그대로 남깁니다.</p>"
+            var cands = (m.ri_candidates || []).map(function (c) {
+              return esc(c.name_ko) + " " + fmt(c.ref_ri, 0) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + fmt(c.ri_delta, 1) + ")";
+            });
+            return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(m.reason || "") +
+              (cands.length ? '<div class="ri-cand"><span class="ri-pill candidate">RI 후보</span> ' + cands.join(" · ") + "</div>" : "") + "</li>";
+          }).join("") + "</ul><p class=\"tiny-note\">라이브러리에 없는 피크는 비슷한 분자로 대체하지 않고 그대로 남깁니다. RI 후보는 확인해 볼 분자일 뿐, 동정이 아닙니다.</p>"
         : '<p class="tiny-note">모든 성분이 라이브러리와 일치했습니다.</p>';
+    }
+
+    if (riHost) {
+      if (!riS || !riS.components_with_ri) {
+        riHost.innerHTML = "";
+      } else if (!riS.checked) {
+        riHost.innerHTML = '<h4>RI 교차 검증</h4><p class="tiny-note">RI 값은 있지만 매칭된 성분이 없어 판정하지 않았습니다.</p>';
+      } else {
+        var c0 = riS.counts;
+        riHost.innerHTML = '<h4>RI 교차 검증 <span class="tag-evidence">유도</span></h4>' +
+          '<p class="ri-meta"><b>' + esc(riS.column_label_ko) + '</b> · 문헌 평균값 ' +
+          '±' + fmt(riS.thresholds.verified_max, 0) + ' 일치 / ±' + fmt(riS.thresholds.caution_max, 0) +
+          ' 주의 / 그 외 불일치 — 확인 ' + fmt(riS.checked) + '종</p>' +
+          '<div class="ri-counts">' +
+          [['일치', c0.verified, 'verified'], ['주의', c0.caution, 'caution'],
+           ['불일치', c0.mismatch, 'mismatch'], ['문헌값 없음', c0.no_ref, 'no_ref']].map(function (x) {
+            return '<div class="ri-count ' + x[2] + '"><span class="k">' + esc(x[0]) + '</span><span class="v">' +
+              fmt(x[1]) + '종</span></div>';
+          }).join("") + "</div>" +
+          (riS.candidate_peaks ? '<p class="ri-meta">RI ±' + fmt(riS.window, 0) + ' 이내 후보를 제시한 미동정 피크: <b>' +
+            fmt(riS.candidate_peaks) + '종</b> (후보 ' + fmt(riS.candidates_offered) + '개, 자동 채택 없음)</p>' : "") +
+          '<p class="tiny-note">' + esc(riS.boundary_ko) + '</p>' +
+          '<p class="tiny-note mono">' + esc(riS.source || "") + (riS.doi ? " · doi:" + esc(riS.doi) : "") + "</p>";
+      }
     }
 
     if (famHost) {
@@ -2259,7 +2628,7 @@
     var ds = res.dataset, cov = res.coverage, f = res.formula, d = res.diagnosis;
     var out = [];
     out.push("# OLFACTRA GC-MS 조성 분석 — " + (state.gcms.label || "시료"), "");
-    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `0.3.0` · MIT License");
+    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `" + D.meta.schema_version + "` · MIT License");
     out.push("- 조성 기준: **" + (ds.basis === "area_pct" ? "피크 면적 % (검출기 응답 기준)" : "농도 %") + "** · 성분 " + cov.total + "종 · 입력 합계 " + fmt(ds.total, 2) + "%");
     out.push("- STUDIO 판정 기준: " + (f ? f.pt.name_ko + " " + fmt(f.vol) + " mL · 부향률 " + fmt(f.load) + "%" : "—"), "");
     out.push("> 이 보고서는 입력 조성표를 공개 분자 라이브러리와 매칭해 **후보 조성**을 재구성한 것입니다. 혼합물의 냄새를 예측하지 않으며, 관능평가·GC-MS 재분석·안전성 평가를 대체하지 않습니다.", "");
@@ -2275,19 +2644,41 @@
       "| 매칭 면적 | " + fmt(cov.matchedArea, 1) + "% |",
       "| 미매칭 면적 | " + fmt(cov.unmatchedArea, 1) + "% |",
       "| 동정 근거 | CID/CAS(측정) " + cov.measured + " · 이름(유도) " + cov.derived + " |", "");
-    out.push("## 2. 성분별 매칭", "", "| # | 성분 | CAS | 면적/농도 % | 매칭 분자 | 방법 | 노트 |", "| ---: | --- | --- | ---: | --- | --- | --- |");
+    out.push("## 2. 성분별 매칭", "", "| # | 성분 | CAS | 면적/농도 % | RI (입력/문헌) | RI 검증 | 매칭 분자 | 방법 | 노트 |", "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |");
     res.matches.forEach(function (m, i) {
       var mol = m.id ? MOL[m.id] : null;
+      var riText = "—", riStat = "—";
+      if (m.ri_check) {
+        riText = fmt(m.ri_check.input_ri, 1) + " / " + (m.ri_check.ref_ri == null ? "—" : fmt(m.ri_check.ref_ri, 1));
+        riStat = m.ri_check.ri_status_ko + (m.ri_check.ri_delta == null ? "" : " (Δ" + (m.ri_check.ri_delta > 0 ? "+" : "") + fmt(m.ri_check.ri_delta, 1) + ")");
+      } else if (m.component.ri != null) {
+        riText = fmt(m.component.ri, 1) + " / —";
+      }
       out.push("| " + (i + 1) + " | " + m.component.name + " | " + (m.component.cas || "—") + " | " +
-        fmt(m.component.value, 2) + " | " + (mol ? mol.name_ko + " (" + mol.name + ")" : "—") + " | " +
+        fmt(m.component.value, 2) + " | " + riText + " | " + riStat + " | " +
+        (mol ? mol.name_ko + " (" + mol.name + ")" : "—") + " | " +
         m.methodLabel + " | " + (mol ? NOTE_LABEL[mol.note] : "—") + " |");
     });
     out.push("");
+    if (res.riSummary && res.riSummary.checked) {
+      var rs = res.riSummary, rc = rs.counts;
+      out.push("### RI 교차 검증", "",
+        "컬럼: **" + rs.column_label_ko + "** · 문헌: " + rs.source + " (DOI " + rs.doi + ")", "",
+        "| RI 판정 | 성분 수 |", "| --- | ---: |",
+        "| 일치 (±" + fmt(rs.thresholds.verified_max, 0) + ") | " + rc.verified + " |",
+        "| 주의 (±" + fmt(rs.thresholds.caution_max, 0) + ") | " + rc.caution + " |",
+        "| 불일치 | " + rc.mismatch + " |",
+        "| 문헌값 없음 | " + rc.no_ref + " |", "",
+        "> **RI 경계** — " + rs.boundary_ko, "");
+    }
     var um = res.matches.filter(function (m) { return !m.id; });
     if (um.length) {
-      out.push("### 미매칭 성분 (계산에서 제외)", "", "| 성분 | CAS | 면적/농도 % | 사유 |", "| --- | --- | ---: | --- |");
+      out.push("### 미매칭 성분 (계산에서 제외)", "", "| 성분 | CAS | 면적/농도 % | RI 후보 (참고용) | 사유 |", "| --- | --- | ---: | --- | --- |");
       um.forEach(function (m) {
-        out.push("| " + m.component.name + " | " + (m.component.cas || "—") + " | " + fmt(m.component.value, 2) + " | " + m.reason + " |");
+        var cands = (m.ri_candidates || []).map(function (c) {
+          return c.name_ko + " " + fmt(c.ref_ri, 1) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + fmt(c.ri_delta, 1) + ")";
+        }).join(", ") || "—";
+        out.push("| " + m.component.name + " | " + (m.component.cas || "—") + " | " + fmt(m.component.value, 2) + " | " + cands + " | " + (m.reason || "") + " |");
       });
       out.push("");
     }
@@ -2334,11 +2725,13 @@
       out.push("매칭된 성분이 없어 안전 게이트를 계산하지 않았습니다.", "");
     }
     out.push("## 5. 방법론·출처·경계", "",
-      provTableMarkdown(["gcms_area_pct", "gcms_match_coverage", "composition_reconstruction",
-        "note_balance_diagnosis", "dilution_arithmetic", "safety_gate", "odour_family_vector",
-        "volatility_index", "logp_crippen", "tpsa_ertl"]), "");
+      provTableMarkdown(["gcms_area_pct", "gcms_match_coverage", "gcms_ri_verification",
+        "gcms_ri_candidates", "composition_reconstruction", "note_balance_diagnosis",
+        "dilution_arithmetic", "safety_gate", "odour_family_vector", "volatility_index",
+        "logp_crippen", "tpsa_ertl"]), "");
     if (G && G.boundary) out.push("> **GC-MS 경계** — " + G.boundary, "");
     if (G && G.composition_boundary) out.push("> **재구성 경계** — " + G.composition_boundary, "");
+    if (res.riSummary && res.riSummary.boundary_ko) out.push("> **RI 경계** — " + res.riSummary.boundary_ko, "");
     if (boundary("safety")) out.push("> **안전 경계** — " + boundary("safety"), "");
     out.push("### 참고문헌", "", provRefsMarkdown(), "");
     out.push("## 6. 재현", "", "```bash", "python -m olfactra_core gcms composition.csv --product " +
@@ -2355,9 +2748,9 @@
     if (!res) return;
     var f = res.formula;
     var bundle = {
-      schema_version: "0.3.0",
+      schema_version: D.meta.schema_version,
       meta: {
-        project: "OLFACTRA", kind: "gcms_analysis", version: D.meta.version, schema_version: "0.3.0",
+        project: "OLFACTRA", kind: "gcms_analysis", version: D.meta.version, schema_version: D.meta.schema_version,
         license: "MIT", copyright: D.meta.copyright, generated: new Date().toISOString().slice(0, 10),
         science_boundary: D.meta.science_boundary, safety_boundary: D.meta.safety_boundary
       },
@@ -2442,6 +2835,8 @@
       loadEl.value = state.gcms.load == null ? PRODUCT[state.gcms.product].load_default : state.gcms.load;
       byId("gcms-load-out").textContent = fmt(loadEl.value);
     }
+    var colSel = byId("gcms-column");
+    if (colSel) colSel.value = state.gcms.column;
     var volEl = byId("gcms-volume");
     if (volEl) {
       volEl.value = state.gcms.volume;
@@ -2547,6 +2942,10 @@
     });
 
     renderGcmsControls();
+    on(byId("gcms-column"), "change", function (e) {
+      state.gcms.column = e.target.value === "wax" ? "wax" : "db5";
+      if (state.gcms.result) gcmsRun();
+    });
     on(byId("gcms-demo"), "change", function (e) { state.gcms.demo = e.target.value; });
     on(byId("gcms-load-demo"), "click", function () {
       var first = (G && G.examples && G.examples[0]) ? G.examples[0].id : null;
@@ -2604,6 +3003,14 @@
     });
 
     renderCompareControls();
+    renderPresets();
+    renderSavedAccords();
+    on(byId("studio-save-accord"), "click", saveNamedAccord);
+    on(byId("studio-load-accord"), "click", loadNamedAccord);
+    on(byId("studio-delete-accord"), "click", deleteNamedAccord);
+    on(byId("studio-accord-name"), "keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); saveNamedAccord(); }
+    });
     renderIdControls();
     renderIdResults();
     renderStudio();
@@ -2656,7 +3063,13 @@
     balanceDiagnosis: balanceDiagnosis,
     buildFormula: buildFormula,
     propProfile: propProfile,
-    renderBalance: renderBalance
+    renderBalance: renderBalance,
+    evaluateScenarios: evaluateScenarios,
+    renderScenarios: renderScenarios,
+    riVerify: riVerify,
+    riCandidates: riCandidates,
+    loadPreset: loadPreset,
+    savedAccords: savedAccords
   };
 
   if (document.readyState === "loading") {

@@ -196,6 +196,23 @@ PRODUCT_TYPES: dict[str, ProductType] = {
         description="왁스에 향을 담아 손끝으로 바르는 형태. 휴대가 쉽다.",
         cautions=("왁스 녹이는 과정의 화상 주의", "고체 원료는 미리 분쇄·용해"),
     ),
+    "scent_card": ProductType(
+        id="scent_card",
+        name_ko="시향지·시향 키트",
+        name_en="Scent card & test kit",
+        load_default=1.0, load_min=0.5, load_max=2.0,
+        carriers=(
+            Carrier("에탄올 95%", 0.90, 0.805, "희석·신속 건조"),
+            Carrier("정제수", 0.10, 0.998, "자극 완화"),
+        ),
+        description="산림 피톤치드·정유를 1% 수준으로 희석해 시향지에 적셔 향을 평가하는 용도. 제품이 아닌 평가 도구.",
+        cautions=(
+            "시향지에 적신 액체를 피부에 묻히지 마세요",
+            "밀폐 용기·직사광선 금지, 한 번 적신 시향지는 재사용하지 않기",
+            "향을 오래 맡지 말고 짧게 끊어 맡기(후각 피로)",
+        ),
+        exposure="surface", cap_scale=1.0,
+    ),
 }
 
 REQUIRED_RATIO_TOLERANCE = 0.5   # %p
@@ -755,5 +772,244 @@ def dilution_table(product_type: str, volume_ml: float = 50.0,
             "fragrance_ml": round(volume_ml * load / 100, 2),
             "base_ml": round(volume_ml * (1 - load / 100), 2),
             "within_range": pt.load_min <= load <= pt.load_max,
+        })
+    return out
+
+
+# ---------------------------------------------------------------- scenarios (0.4)
+#: The same concentrate judged on three exposure routes.  A blend that is fine on
+#: a scent card at 1 % is not automatically fine at 20 % on skin, and a diffuser
+#: is judged against the room-air route rather than a dermal dose — the point of
+#: the comparison is to make that difference visible in one table.
+SCENARIOS: tuple[dict, ...] = (
+    {
+        "id": "skin_leave_on",
+        "label_ko": "피부 도포 (리브온)",
+        "label_en": "Skin leave-on",
+        "product_type": "edp",
+        "ifra_category": "IFRA Cat.4 (fine fragrance, leave-on)",
+        "volume_ml": 50.0,
+        "load_pct": 20.0,
+        "purpose_ko": "피부에 남는 향수로 쓸 때의 감작·자극 상한을 봅니다.",
+    },
+    {
+        "id": "ambient_diffuser",
+        "label_ko": "공간 디퓨징",
+        "label_en": "Ambient diffuser",
+        "product_type": "reed_diffuser",
+        "ifra_category": "IFRA Cat.10A (air care, 비에어로졸)",
+        "volume_ml": 100.0,
+        "load_pct": 20.0,
+        "purpose_ko": "리드 디퓨저·룸 스프레이처럼 공기로 퍼뜨릴 때 상한을 완화해 봅니다.",
+    },
+    {
+        "id": "forest_card",
+        "label_ko": "산림 피톤치드 시향",
+        "label_en": "Forest phytoncide scent card",
+        "product_type": "scent_card",
+        "ifra_category": "평가용 시향지 — IFRA 제품 범주 밖",
+        "volume_ml": 10.0,
+        "load_pct": 1.0,
+        "purpose_ko": "1% 시향지·시향 키트로 숲 향을 평가할 때의 가장 보수적인 조건입니다.",
+    },
+)
+
+
+def scenarios() -> list[dict]:
+    """The scenario definitions with their product type resolved."""
+    out: list[dict] = []
+    for s in SCENARIOS:
+        pt = PRODUCT_TYPES[s["product_type"]]
+        out.append({
+            **s,
+            "product_type_name_ko": pt.name_ko,
+            "exposure": pt.exposure,
+            "cap_scale": pt.cap_scale,
+            "recommended_load_pct": {"min": pt.load_min, "max": pt.load_max},
+        })
+    return out
+
+
+def get_scenario(scenario_id: str) -> dict:
+    for s in scenarios():
+        if s["id"] == scenario_id:
+            return s
+    raise KeyError(f"unknown scenario {scenario_id!r}; choose from {[s['id'] for s in SCENARIOS]}")
+
+
+SCENARIO_BOUNDARY_KO = (
+    "세 시나리오는 같은 조성을 노출 경로만 바꿔 같은 계량 모델로 계산한 것입니다. "
+    "판정·상한·최대 부향률은 모두 휴리스틱 안전 게이트와 노트 작업 범위에서 나온 값이며, "
+    "IFRA 인증·규제 판단·화장품 안전성 평가가 아닙니다. 시향지(1%)에서 적합한 조성이 "
+    "피부 도포(20%)에서도 적합하다는 것을 뜻하지 않습니다."
+)
+
+
+def evaluate_scenarios(
+    composition: Mapping[str, float],
+    load_pct_map: Mapping[str, float] | None = None,
+    volume_ml_map: Mapping[str, float] | None = None,
+) -> dict:
+    """Judge one composition on skin leave-on, ambient diffusing and a 1% scent card.
+
+    Returns the safety verdict (``status``, ``headroom_pct``, ``max_cap_ratio``), the
+    note-balance diagnosis flags and the largest load that keeps every material
+    inside its ceiling (``max_load_pct``) for each scenario, plus a short summary of
+    which route is the binding one.  Same arithmetic as :func:`formulate` and
+    :func:`balance_diagnosis`; no second model.
+    """
+    if not composition:
+        raise ValueError("조성이 비어 있습니다 — 원료 비중을 하나 이상 넣으세요.")
+    shares = _normalise(composition)
+    load_map = {str(k): float(v) for k, v in (load_pct_map or {}).items()}
+    volume_map = {str(k): float(v) for k, v in (volume_ml_map or {}).items()}
+
+    rows: list[dict] = []
+    for s in scenarios():
+        volume = volume_map.get(s["id"], s["volume_ml"])
+        load = load_map.get(s["id"], s["load_pct"])
+        formula = formulate(s["product_type"], volume, load, shares)
+        diag = balance_diagnosis(formula)
+        flags = diag["flags"]
+        outside = [f["label_ko"] for f in flags
+                   if f["code"].endswith(("_heavy", "_thin"))]
+        rows.append({
+            "id": s["id"],
+            "label_ko": s["label_ko"],
+            "label_en": s["label_en"],
+            "purpose_ko": s["purpose_ko"],
+            "ifra_category": s["ifra_category"],
+            "product_type": s["product_type"],
+            "product_type_name_ko": s["product_type_name_ko"],
+            "exposure": s["exposure"],
+            "cap_scale": s["cap_scale"],
+            "volume_ml": round(volume, 3),
+            "load_pct": round(load, 3),
+            "finished_load_pct_ww": round(formula.finished_load_pct_ww, 3),
+            "status": formula.status,
+            "status_ko": status_ko(formula.status),
+            "max_cap_ratio": diag["max_cap_ratio"],
+            "headroom_pct": diag["headroom_pct"],
+            "max_load_pct": diag["load_ceiling_pct"],
+            "recommended_load_pct": {"min": s["recommended_load_pct"]["min"],
+                                     "max": s["recommended_load_pct"]["max"]},
+            "within_recommended_load": (
+                s["recommended_load_pct"]["min"] <= load <= s["recommended_load_pct"]["max"]
+            ),
+            "recommended_range_safe": diag["load_ceiling_pct"] >= s["recommended_load_pct"]["max"],
+            "allergens": list(formula.allergens),
+            "warnings": len(formula.warnings),
+            "note_share_pct": diag["note_share_pct"],
+            "balance_flags": [f["code"] for f in flags],
+            "outside_bands": outside,
+            "tight_materials": [t["name_ko"] for t in diag["tight_materials"]],
+            "headroom_limited_by": (
+                max(formula.rows, key=lambda r: r.cap_ratio).name_ko if formula.rows else None
+            ),
+        })
+
+    def _rank(key: str) -> dict:
+        return min(rows, key=lambda r: r[key])
+
+    binding = _rank("max_load_pct")
+    loosest = max(rows, key=lambda r: r["max_load_pct"])
+    roomiest = max(rows, key=lambda r: r["headroom_pct"])
+    status_line = " · ".join(f"{r['label_ko']} {r['status_ko']}" for r in rows)
+    summary = {
+        "binding_scenario": binding["id"],
+        "binding_scenario_ko": binding["label_ko"],
+        "lowest_max_load_pct": binding["max_load_pct"],
+        "loosest_scenario": loosest["id"],
+        "loosest_scenario_ko": loosest["label_ko"],
+        "highest_max_load_pct": loosest["max_load_pct"],
+        "roomiest_at_default": roomiest["id"],
+        "roomiest_at_default_ko": roomiest["label_ko"],
+        "highest_headroom_pct": roomiest["headroom_pct"],
+        "worst_status": ("over" if any(r["status"] == "over" for r in rows)
+                         else "caution" if any(r["status"] == "caution" for r in rows)
+                         else "ok"),
+        "status_counts": {k: sum(1 for r in rows if r["status"] == k)
+                          for k in ("ok", "caution", "over")},
+        "status_line_ko": status_line,
+        "summary_ko": (
+            f"같은 조성으로 상한을 지키며 넣을 수 있는 부향률은 {binding['label_ko']}에서 가장 낮고 "
+            f"({binding['max_load_pct']:g}%), {loosest['label_ko']}에서 가장 높습니다"
+            f"({loosest['max_load_pct']:g}%). 기본 조건 판정: {status_line}."
+        ),
+    }
+    return {
+        "materials": len(shares),
+        "scenarios": rows,
+        "summary": summary,
+        "note_share_pct": rows[0]["note_share_pct"] if rows else {},
+        "boundary_ko": SCENARIO_BOUNDARY_KO,
+    }
+
+
+# ------------------------------------------------------------- accord presets (0.4)
+#: Three representative natural accords for the STUDIO preset buttons.  Shares are
+#: working starting points assembled from the library (not commercial formulas),
+#: and every one of them still goes through the same safety gate and note-balance
+#: diagnosis as a hand-built blend.
+ACCORD_PRESETS: tuple[dict, ...] = (
+    {
+        "id": "preset-hinoki-phytoncide",
+        "name_ko": "편백 피톤치드",
+        "name_en": "Hinoki phytoncide",
+        "description_ko": "편백·삼나무 계열의 숲 향 — 시트러스 탑과 우디·캠퍼 베이스.",
+        "product_hint": "edp",
+        "load_pct": 15.0,
+        "materials": {
+            "alpha-pinene": 30.0, "beta-pinene": 8.0, "sabinene": 6.0, "limonene": 8.0,
+            "eucalyptol": 8.0, "bornyl acetate": 10.0, "camphor": 2.0,
+            "alpha-terpineol": 6.0, "beta-caryophyllene": 6.0, "cedrol": 10.0,
+            "alpha-cedrene": 4.0, "hinokitiol": 2.0,
+        },
+    },
+    {
+        "id": "preset-lavender-relax",
+        "name_ko": "라벤더 릴랙스",
+        "name_en": "Lavender relax",
+        "description_ko": "라벤더 꽃의 플로럴–허브 균형. 리날룰·리날릴 아세테이트 중심.",
+        "product_hint": "reed_diffuser",
+        "load_pct": 20.0,
+        "materials": {
+            "linalool": 34.0, "linalyl acetate": 26.0, "terpinen-4-ol": 8.0,
+            "alpha-terpineol": 6.0, "geraniol": 7.0, "citronellol": 5.0,
+            "camphor": 2.0, "limonene": 5.0, "beta-caryophyllene": 7.0,
+        },
+    },
+    {
+        "id": "preset-citrus-herb",
+        "name_ko": "시트러스 허브",
+        "name_en": "Citrus herb",
+        "description_ko": "리모넨·리날룰 중심의 밝은 시트러스에 그린 허브와 약간의 꽃 향.",
+        "product_hint": "edt",
+        "load_pct": 10.0,
+        "materials": {
+            "limonene": 26.0, "myrcene": 8.0, "alpha-pinene": 6.0, "linalool": 20.0,
+            "linalyl acetate": 10.0, "geraniol": 8.0, "citronellol": 6.0,
+            "cis-3-hexen-1-ol": 4.0, "beta-caryophyllene": 7.0, "coumarin": 4.0,
+            "eugenol": 1.0,
+        },
+    },
+)
+
+
+def accord_presets() -> list[dict]:
+    """Preset accords with their normalised shares and a quick safety label."""
+    out: list[dict] = []
+    for p in ACCORD_PRESETS:
+        shares = _normalise(p["materials"])
+        try:
+            probe = formulate(p["product_hint"], 50.0, p.get("load_pct"), shares)
+        except (KeyError, ValueError):  # pragma: no cover - presets are fixed data
+            status = "unknown"
+        else:
+            status = probe.status
+        out.append({
+            **{k: v for k, v in p.items() if k != "materials"},
+            "materials": {k: round(v, 2) for k, v in shares.items()},
+            "status_at_hint": status,
         })
     return out

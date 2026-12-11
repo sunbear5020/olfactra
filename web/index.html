@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OLFACTRA — The Intelligence of Scent · FEI · HEL Lab</title>
-<meta name="description" content="OLFACTRA v0.3.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), GC-MS 조성표를 분자 라이브러리에 매칭해 배합으로 재구성하고(GCMS), 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
+<meta name="description" content="OLFACTRA v0.4.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), GC-MS 조성표를 분자 라이브러리에 매칭하고 머무름 지수(RI)로 동정을 교차 검증하며(GCMS), 같은 조성을 피부·공간·시향 세 노선으로 일괄 평가하고, 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
 <meta name="theme-color" content="#FAF9F5">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OLFACTRA — The Intelligence of Scent">
 <meta property="og:description" content="공개 데이터 기반 향 추천 · 배합 계산 · GC-MS 조성 분석 · 향의 역사 · 분자 탐색. 100% 브라우저 실행, MIT 오픈소스.">
 <meta property="og:url" content="https://sunbear5020.github.io/olfactra/">
 <meta property="og:locale" content="ko_KR">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141413'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11Z' fill='none' stroke='%23FAF9F5' stroke-width='1.4'/%3E%3Ccircle cx='16' cy='16' r='3.1' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -44,7 +44,7 @@
       <button type="button" class="nav-btn" data-tab="molecule">MOLECULE</button>
       <button type="button" class="nav-btn" data-tab="method">METHOD</button>
     </nav>
-    <span class="header-pill"><b>MIT</b> · v<span data-version>0.3.0</span> Core</span>
+    <span class="header-pill"><b>MIT</b> · v<span data-version>0.4.0</span> Core</span>
   </div>
 </header>
 
@@ -65,8 +65,8 @@
         <span class="badge"><span class="dot"></span>100% 브라우저 실행</span>
         <span class="badge plain"><span data-count="molecules">43</span>개 공개 분자</span>
         <span class="badge plain"><span data-count="atlas">22</span>개 향의 기원</span>
-        <span class="badge plain"><span data-count="indicators">19</span>개 지표 출처·경계</span>
-        <span class="badge plain">GC-MS 조성 매칭</span>
+        <span class="badge plain"><span data-count="indicators">22</span>개 지표 출처·경계</span>
+        <span class="badge plain">GC-MS RI 교차 검증</span>
         <span class="badge plain">클린룸 MIT 라이선스</span>
       </div>
     </div>
@@ -112,9 +112,10 @@
         <span class="module-tag">OLFACTRA STUDIO</span>
         <h2 id="h-studio">DIY 배합 계산기</h2>
         <p>제품 유형·총 용량·부향률과 원료 비중을 넣으면 g/mL·완성품 농도·안전 상한 판정과
-          물성 프로파일(평균 분자량·LogP·TPSA), <b>탑·미들·베이스 노트 균형 진단</b>을 계산합니다.
-          레시피는 CSV·JSON(schema 0.3.0)·<b>Markdown 연구 보고서</b>로 저장하고, 다른 배합과
-          나란히 비교할 수 있습니다.</p>
+          물성 프로파일(평균 분자량·LogP·TPSA), <b>탑·미들·베이스 노트 균형 진단</b>,
+          <b>피부·공간 디퓨징·산림 시향 세 노선 비교</b>를 계산합니다.
+          대표 천연 아코드 프리셋을 불러오거나 내 아코드를 브라우저에 저장할 수 있고,
+          레시피는 CSV·JSON(schema 0.4.0)·<b>Markdown 연구 보고서</b>로 저장합니다.</p>
       </div>
       <div class="grid">
         <article class="card span-4">
@@ -154,6 +155,25 @@
             <button type="button" class="btn ghost small" id="studio-clear">비우기</button>
           </div>
           <p class="hint">합계가 100%가 아니어도 계산 시 자동 정규화되며, 화면에 원래 합계를 표시합니다.</p>
+
+          <div class="divider"></div>
+
+          <div class="card-head compact">
+            <div><h3 class="card-title">프리셋 · 내 아코드</h3>
+              <p class="card-desc">대표 천연 아코드이거나, 지금 배합에 이름을 붙여 브라우저에 저장하세요.</p></div>
+          </div>
+          <div id="studio-presets" class="preset-row"></div>
+          <div class="row tight">
+            <input type="text" id="studio-accord-name" class="input grow" maxlength="60"
+              placeholder="아코드 이름 (예: 편백 시향 테스트)" aria-label="저장할 아코드 이름">
+            <button type="button" class="btn small" id="studio-save-accord">저장</button>
+          </div>
+          <div class="row tight">
+            <select id="studio-saved" class="input grow" aria-label="저장한 아코드"></select>
+            <button type="button" class="btn ghost small" id="studio-load-accord">불러오기</button>
+            <button type="button" class="btn ghost small" id="studio-delete-accord">삭제</button>
+          </div>
+          <p class="hint">저장은 이 브라우저(localStorage)에만 되며 서버로 전송되지 않습니다. 최대 40개.</p>
         </article>
 
         <article class="card span-8">
@@ -181,15 +201,16 @@
           </div>
           <div id="studio-safety" class="safety"></div>
           <div id="studio-balance-report" class="balance"></div>
+          <div id="studio-scenarios" class="balance scenarios"></div>
           <div class="row">
             <button type="button" class="btn primary" id="studio-md">Markdown 보고서</button>
-            <button type="button" class="btn" id="studio-json">JSON (0.3.0)</button>
+            <button type="button" class="btn" id="studio-json">JSON (0.4.0)</button>
             <button type="button" class="btn" id="studio-csv">CSV</button>
             <button type="button" class="btn ghost" id="studio-copy">레시피 복사</button>
           </div>
           <p class="hint">Markdown 보고서에는 계량표·노트 피라미드·물성 프로파일·안전 판정·
-            <b>노트 균형 진단</b>과 <b>방법론·출처·경계</b>가 함께 들어갑니다. JSON은
-            <span class="mono">schema_version: "0.3.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
+            <b>노트 균형 진단</b>·<b>다중 노선 비교</b>와 <b>방법론·출처·경계</b>가 함께 들어갑니다. JSON은
+            <span class="mono">schema_version: "0.4.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
         </article>
       </div>
 
@@ -236,8 +257,9 @@
         <h2 id="h-gcms">GC-MS 조성 분석 · 배합 재구성</h2>
         <p>GC-MS/GC-FID 조성표(CSV·TSV·JSON)를 넣으면 각 피크를 공개 분자 라이브러리에
           <b>CID → CAS → 이름</b> 순으로 매칭하고, <b>매칭 커버리지와 미매칭 성분</b>을 그대로 보고합니다.
-          매칭된 조성은 향조·노트·휘발성으로 재구성되고, 제형·부향률을 정하면 <b>안전 상한 게이트</b>를
-          통과합니다. 미매칭 피크는 비슷한 분자로 바꿔 넣지 않습니다.
+          RI(Kováts 머무름 지수) 열이 있으면 <b>문헌값과 교차 검증</b>하고, 미동정 피크에는
+          <b>RI 근접 후보</b>를 참고용으로 제시합니다. 매칭된 조성은 향조·노트·휘발성으로 재구성되고,
+          제형·부향률을 정하면 <b>안전 상한 게이트</b>를 통과합니다. 미매칭 피크는 비슷한 분자로 바꿔 넣지 않습니다.
           파일은 <b>브라우저 안에서만</b> 처리되며 어디에도 전송되지 않습니다.</p>
       </div>
       <div class="grid">
@@ -267,6 +289,14 @@
               placeholder="Compound,CAS,Area %&#10;Linalool,78-70-6,33.5&#10;Linalyl acetate,115-95-7,31.2"></textarea>
           </label>
           <label class="field">
+            <span class="field-label">RI 컬럼 상 (입력 RI 해석 기준)</span>
+            <select id="gcms-column" class="input">
+              <option value="db5">DB-5 / HP-5 비극성</option>
+              <option value="wax">DB-WAX 극성</option>
+            </select>
+            <span class="field-note">표에 <span class="mono">RI_DB5</span>·<span class="mono">RI_WAX</span> 열이 있으면 그 열이 우선합니다.</span>
+          </label>
+          <label class="field">
             <span class="field-label">제형 (안전 게이트 기준)</span>
             <select id="gcms-product" class="input"></select>
           </label>
@@ -283,7 +313,8 @@
           </div>
           <p class="hint">열 이름은 <span class="mono">name/compound/성분명</span>,
             <span class="mono">area_pct/면적%/함량%</span>, <span class="mono">cas</span>,
-            <span class="mono">cid</span>, <span class="mono">rt</span>를 인식합니다.
+            <span class="mono">cid</span>, <span class="mono">rt</span>,
+            <span class="mono">RI·RI_DB5·RI_WAX·Kovats·LRI</span>를 인식합니다.
             <span class="mono">#</span> 주석 머리글과 <span class="mono">"1,8-Cineole"</span> 같은
             따옴표 이름도 처리합니다.</p>
         </article>
@@ -295,15 +326,16 @@
             <div class="card-head">
               <span class="card-num">07</span>
               <div><h3 class="card-title">성분 매칭</h3>
-                <p class="card-desc">매칭 방법(CID/CAS = 측정 동정, 이름 = 유도 동정)을 행마다 표시합니다.</p></div>
+                <p class="card-desc">매칭 방법(CID/CAS = 측정 동정, 이름 = 유도 동정)과 RI 검증을 행마다 표시합니다.</p></div>
             </div>
             <div class="table-wrap">
               <table class="data-table" id="gcms-table">
-                <thead><tr><th>성분</th><th>CAS</th><th class="num">면적 %</th>
+                <thead><tr><th>성분</th><th>CAS</th><th class="num">면적 %</th><th>RI (입력/문헌)</th>
                   <th>매칭 분자</th><th>방법</th><th>노트</th></tr></thead>
-                <tbody><tr><td colspan="6" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr></tbody>
+                <tbody><tr><td colspan="7" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr></tbody>
               </table>
             </div>
+            <div id="gcms-ri" class="ri-summary"></div>
             <div id="gcms-unmatched"></div>
           </article>
 
@@ -320,10 +352,12 @@
             <div class="row">
               <button type="button" class="btn primary" id="gcms-to-studio">STUDIO로 배합 보내기</button>
               <button type="button" class="btn" id="gcms-md">Markdown 보고서</button>
-              <button type="button" class="btn" id="gcms-json">JSON (0.3.0)</button>
+              <button type="button" class="btn" id="gcms-json">JSON (0.4.0)</button>
             </div>
             <p class="hint">면적%는 <b>검출기 응답 기준</b>입니다 — response factor를 적용하지 않으면
-              질량 조성과 다릅니다. 재구성된 향조는 휴리스틱 가중합이며 혼합물의 냄새를 예측하지 않습니다.</p>
+              질량 조성과 다릅니다. RI 일치는 동정을 뒷받침하는 보조 근거일 뿐, 동정 자체가 아닙니다
+              (기준표: Babushok·Linstrom·Zenkevich 2011). 재구성된 향조는 휴리스틱 가중합이며
+              혼합물의 냄새를 예측하지 않습니다.</p>
           </article>
         </div>
       </div>
@@ -477,14 +511,14 @@
     </div>
     <div class="footer-bottom">
       <span><a href="https://sunbear5020.github.io/hel-fei-site/">FEI · HEL 홈페이지</a></span>
-      <span class="mono">v<span data-version>0.3.0</span> · schema 0.3.0 · MIT</span>
+      <span class="mono">v<span data-version>0.4.0</span> · schema 0.4.0 · MIT</span>
       <span><a href="#method">방법론·경계</a> · <a href="https://github.com/sunbear5020/olfactra">GitHub</a></span>
     </div>
   </div>
 </footer>
 
-<script src="data.js?v=8"></script>
-<script src="mol3d.js?v=6"></script>
-<script src="app.js?v=15"></script>
+<script src="data.js?v=9"></script>
+<script src="mol3d.js?v=7"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

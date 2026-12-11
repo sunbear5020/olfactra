@@ -10,8 +10,9 @@ Clean-room, public-data, **MIT-licensed** fragrance intelligence by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/olfactra/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository (`deploy/olfactra/`)
-- Version: **0.3.0 (OLFACTRA Core)** · JSON schema `0.3.0` · 43 molecules · 22 atlas entries ·
-  15 accords · 8 product types · 19 documented indicators · GC-MS composition reader
+- Version: **0.4.0 (OLFACTRA Core)** · JSON schema `0.4.0` · 43 molecules · 22 atlas entries ·
+  15 accords · 9 product types · 22 documented indicators · GC-MS composition reader with a
+  literature retention-index cross-check · multi-scenario (skin · ambient · scent card) evaluation
 
 > **What OLFACTRA does and does not do.** It proposes *candidate* accords and
 > formulas from public molecule and odour data, and it checks a formula against
@@ -22,7 +23,10 @@ Clean-room, public-data, **MIT-licensed** fragrance intelligence by
 > **heuristic** and shows its formula, source and limit in the METHOD tab, the
 > Markdown/Excel reports and `/api/provenance`. From 0.3.0 the same rule applies to
 > a chromatogram: a GC-MS table is read as a *measured* instrument output, the
-> library match is *derived*, and what is unmatched stays unmatched.
+> library match is *derived*, and what is unmatched stays unmatched. From 0.4.0 a
+> retention index is checked against a published NIST compilation and, when it is
+> far off, the match is labelled — but never silently replaced — while an
+> unidentified peak gets candidate molecules to check, not a new identity.
 
 ---
 
@@ -48,7 +52,8 @@ AI가 향을 완벽히 예측하는 것이 아니라, **공개 분자·향조 �
 | **OLFACTRA ATLAS** | 유향·몰약·삼나무·소나무 피톤치드·편백·유자 등 22개 항목의 기원·문헌·분자·주의사항 | `olfactra_core/atlas.py` |
 | **OLFACTRA MOLECULE** | 43개 공개 향료 분자의 구조(SMILES)·분자량·작용기·향조 벡터, 유사도·조화 점수, **RDKit 3D 좌표와 후각 수용체 결합 모형** | `olfactra_core/molecule.py`, `structure3d.py`, `docking.py` |
 | **OLFACTRA COMPARE** | 두 배합(또는 프리셋 A·B)의 노트 피라미드, 물성 분포(평균 분자량·LogP·TPSA), 안전 한도 여유분(headroom) 비교 | `olfactra_core/compare.py` |
-| **OLFACTRA GCMS** | GC-MS/CSV·JSON 조성표를 분자 라이브러리에 매칭(CID→CAS→이름)해 커버리지·미매칭 성분을 보고하고, 매칭 조성으로 향조·노트·휘발성을 재구성한 뒤 STUDIO 안전 게이트를 돌립니다. `to_studio_formula()`로 배합기로 바로 전달 | `olfactra_core/gcms.py`, `examples/gcms_*.csv` |
+| **OLFACTRA GCMS** | GC-MS/CSV·JSON 조성표를 분자 라이브러리에 매칭(CID→CAS→이름)해 커버리지·미매칭 성분을 보고하고, (0.4.0) **RI 교차 검증**과 미동정 피크 **RI 후보**를 붙인 뒤, 매칭 조성으로 향조·노트·휘발성을 재구성하고 STUDIO 안전 게이트를 돌립니다. `to_studio_formula()`로 배합기로 바로 전달 | `olfactra_core/gcms.py`, `retention.py`, `examples/gcms_*.csv` |
+| **OLFACTRA RI** | 43개 라이브러리 분자의 **문헌 머무름 지수**(DB-5/HP-5·DB-Wax, Babushok·Linstrom·Zenkevich 2011 NIST) 기준표와 `verified/caution/mismatch/no_ref` 판정·±30 후보 탐색 | `olfactra_core/retention.py` |
 | **OLFACTRA METHOD** | 지표별 수식·근거·참고문헌·경계를 **측정/유도/휴리스틱**으로 구조화한 레지스트리 — 보고서·API·웹 패널이 같은 내용을 씀 | `olfactra_core/provenance.py` |
 | **PYRFUME 연동** | Keller 2016 · Dravnieks 1985 · Mainland 2015 공개 후각 데이터를 PubChem CID로 매칭해 추천·분자 상세의 근거로 표시 | `olfactra_core/pyrfume.py`, `datasets/pyrfume_olfactra.json` |
 | **유도 물성** | 공개 SMILES에서 계산한 LogP(Crippen)·TPSA(Ertl)와 H-bond/회전 결합 수 — 실측이 아닌 **유도** 값으로 표시 | `olfactra_core/descriptors.py`, `datasets/descriptors_rdkit.json` |
@@ -74,13 +79,20 @@ python -m olfactra_core compare --a forest-breath --b frankincense-rite --volume
 python -m olfactra_core compare --a "linalool=60,cedrol=40" --b "limonene=70,cedrol=30" \
     --product-a edp --product-b reed_diffuser --out compare.md
 python -m olfactra_core provenance --kind heuristic
-python -m olfactra_core --version                     # olfactra 0.3.0
+python -m olfactra_core --version                     # olfactra 0.4.0
 
 # v0.3.0 — GC-MS 조성 분석 · 노트 균형 진단
 python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --volume 100 --load 20
 python -m olfactra_core gcms --demo lavender --md --out lavender-report.md
 python -m olfactra_core gcms examples/gcms_lavender.csv --json --out lavender.json
 python -m olfactra_core gcms examples/gcms_hinoki.csv --studio
+
+# v0.4.0 — RI 교차 검증 · 다중 노선 일괄 평가
+python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --load 20   # RI 검증 포함
+python -m olfactra_core gcms examples/gcms_lavender_wax.csv --column wax --md
+python -m olfactra_core gcms examples/gcms_hinoki.csv --out hinoki.xlsx                   # RICheck·RICandidates 시트
+python -m olfactra_core scenarios --accord "alpha-pinene=30,eucalyptol=8,bornyl acetate=10,cedrol=10,linalool=18,limonene=8,coumarin=4,geraniol=6,beta-caryophyllene=6"
+python -m olfactra_core scenarios --mood calm --space study --json --out scenarios.json
 ```
 
 로컬 API(FastAPI):
@@ -104,10 +116,15 @@ python -m pytest -q        # pytest 전체 통과, ~10초 (오프라인 전용, 
 - **이 저장소 안의 원본**: `web/index.html` · `web/styles.css` · `web/app.js` · `web/mol3d.js` · `web/data.js`
   (라이브 사이트와 같은 파일입니다. `data.js`는 `tools/build_web_data.py`로 엔진 라이브러리에서
   다시 만들 수 있습니다. 3D 좌표와 도킹 포즈도 이때 RDKit으로 계산되어 함께 들어갑니다.)
+- **v0.4.0 워크벤치**: **GCMS** 탭에 **컬럼 선택기**(`DB-5 / HP-5 비극성` ↔ `DB-WAX 극성`)가 붙어 입력 RI를
+  어느 컬럼 상에서 읽을지 고를 수 있고, 매칭 표에 `RI(입력/문헌)`·`RI 검증` 배지(일치·주의·불일치·문헌값 없음),
+  미매칭 피크 목록에 `RI 후보 분자(참고용)`가 표시됩니다. **STUDIO** 탭에는 **다중 노선 일괄 비교 카드**
+  (피부 도포·공간 디퓨징·산림 시향 3행)와 **내 아코드 저장/불러오기**(localStorage) + 대표 천연 아코드
+  프리셋 3종(편백 피톤치드·라벤더 릴랙스·시트러스 허브)이 추가됐고, JSON은 `schema_version: "0.4.0"`입니다.
 - **v0.3.0 워크벤치**: **GCMS** 탭이 추가됐습니다 — 내장 예시(편백·라벤더) 불러오기,
   CSV/TSV 붙여넣기 또는 파일 업로드, JSON 입력, 매칭 커버리지·미매칭 성분·재구성 향조·안전 게이트
   표시, **"STUDIO로 배합 보내기"** 원클릭 연동. STUDIO에는 **노트 균형 진단** 카드(탑/미들/베이스
-  작업 범위·보완 제안·이 조성의 최대 부향률)가 붙었고, JSON은 `schema_version: "0.3.0"`입니다.
+  작업 범위·보완 제안·이 조성의 최대 부향률)가 붙었습니다.
   0.2.0의 METHOD 탭·배합 비교·Markdown 보고서와 3D 뷰어·Pyrfume 연동은 그대로입니다.
 - **MOLECULE 탭의 3D 뷰어**: `mol3d.js` — 외부 라이브러리 없이 Canvas 2D로 그리는 분자
   ball-and-stick과 7-TM 수용체 결합 장면. 드래그 회전·휠 확대·자동 회전·결합 애니메이션을
@@ -130,6 +147,14 @@ python3 -m http.server 8000
 - **입력**: `Compound, CAS, PubChem CID, RT, Area %` 같은 표(또는 JSON)를 그대로 넣습니다.
   열 이름은 `name/compound/성분명`, `area_pct/면적%/함량%`, `cas`, `cid`, `rt` 계열을 인식하고,
   `#` 주석 머리글·쉼표/세미콜론/탭·따옴표로 감싼 `"1,8-Cineole"`·소수점 쉼표를 처리합니다.
+  (0.4.0) `RI`·`RI_DB5`·`RI_WAX`·`Kovats`·`LRI` 열을 인식하며, 컬럼 상은 `--column db5|wax`로 고릅니다.
+- **RI 교차 검증 (0.4.0)**: 매칭된 성분의 입력 RI를 문헌 평균값(Babushok et al. 2011, NIST —
+  DB-5/HP-5 5% 페닐 및 DB-Wax PEG 계열)과 비교해 `ri_delta`와 `ri_status`
+  (`verified` ±20 / `caution` ±21–50 / `mismatch` >50 / `no_ref` 문헌값 없음)를 냅니다.
+  기준표에 없는 분자는 추정하지 않고 `no_ref`로 남깁니다.
+- **미동정 피크 RI 후보 (0.4.0)**: 매칭에 실패한 피크에 RI가 있으면 같은 컬럼에서 ±30 이내의
+  라이브러리 분자를 RI 차이 순으로 최대 3개 **후보**로 제시합니다. 후보는 자동 채택되지 않고
+  피크는 미매칭 상태로 계산에서 빠집니다.
 - **매칭**: CID → CAS → 이름(공개 동의어 표) 순. **매칭 성분 수와 매칭 면적%를 함께** 보고하고,
   라이브러리에 없는 피크는 사유와 면적을 붙여 **미매칭으로 남깁니다** — 비슷한 분자로 바꿔 넣지 않습니다.
 - **재구성**: 매칭 조성을 100%로 재정규화해 향조 벡터(휴리스틱) 가중합, 노트 분포, 평균 휘발성,
@@ -138,8 +163,26 @@ python3 -m http.server 8000
   노트 균형·상한 여유 기반 보완 제안을 냅니다. `to_studio_formula()`가 그 배합을 그대로 돌려줍니다.
 - **하지 않는 일**: 면적%를 질량%로 보정하지 않고(response factor 없음), 혼합물의 냄새를 예측하지
   않으며, 관능평가·재분석·안전성 평가를 대체하지 않습니다. 매칭 면적이 낮으면 재구성도 부분적입니다.
-- **예시 파일**: `examples/gcms_hinoki.csv`, `examples/gcms_lavender.csv`, `examples/gcms_lavender.json`
-  — 형식 재현용 **예시 조성**이며 특정 시료의 실측값이 아닙니다(파일 머리글에 명시).
+- **예시 파일**: `examples/gcms_hinoki.csv`, `examples/gcms_lavender.csv`, `examples/gcms_lavender.json`,
+  `examples/gcms_lavender_wax.csv`(극성 컬럼 RI 예시) — 형식 재현용 **예시 조성**이며 특정 시료의
+  실측값이 아닙니다(파일 머리글에 RI 열도 예시임을 명시).
+
+### 다중 노선 일괄 평가 (0.4.0)
+
+`studio.evaluate_scenarios(composition)`는 **같은 농축액**을 세 노선에 넣어 같은 계량 모델로 계산합니다.
+
+| 노선 | 제형 | IFRA 참고 | 기본 조건 |
+| --- | --- | --- | --- |
+| 피부 도포 (리브온) | EDP | Cat.4 (fine fragrance) | 50 mL · 20% |
+| 공간 디퓨징 | 리드 디퓨저 | Cat.10A (air care) | 100 mL · 20% |
+| 산림 피톤치드 시향 | 시향지·시향 키트 | 평가용(제품 범주 밖) | 10 mL · 1% |
+
+각 노선에 대해 `status`·`headroom_pct`·`max_cap_ratio`, 노트 균형 플래그, **이 조성으로 상한을 지키는
+최대 부향률(`max_load_pct`)** 을 돌려주고, 어느 노선이 가장 빡빡한지 요약합니다. 시향지(1%)에서 적합한
+조성이 피부 도포(20%)에서도 적합하지는 않습니다 — 그 차이를 드러내는 것이 목적입니다.
+
+STUDIO에는 대표 천연 아코드 프리셋 3종(편백 피톤치드·라벤더 릴랙스·시트러스 허브)이 있고,
+워크벤치는 내 아코드를 브라우저 localStorage에 이름을 붙여 저장·불러올 수 있습니다.
 
 ### 배합 계산이 하는 일 (그리고 하지 않는 일)
 
@@ -183,12 +226,16 @@ python3 -m http.server 8000
 2. **Core 0.2** — 재현성 출처 레지스트리(측정/유도/휴리스틱), Markdown·JSON(schema 0.2.0)·Excel
    Methodology 보고서, 배합 비교·물성 프로파일, 계산 LogP/TPSA, 워크벤치 v0.2(METHOD 탭),
    도킹 탐색 벡터화(172 포즈 45초 → 2초, 결과 동일).
-3. **Core 0.3 (지금)** — **GC-MS 조성 분석**(CSV/TSV/JSON 파싱, CID→CAS→이름 매칭 커버리지,
+3. **Core 0.3** — GC-MS 조성 분석(CSV/TSV/JSON 파싱, CID→CAS→이름 매칭 커버리지,
    미매칭 성분 보고, 향조·노트·휘발성 재구성, STUDIO 안전 게이트 연동, `to_studio_formula()`),
-   **노트 균형 진단·보완 제안**(작업 범위 대비 편중, headroom 기반 재계산 검증, 이 조성의 최대 부향률),
+   노트 균형 진단·보완 제안(작업 범위 대비 편중, headroom 기반 재계산 검증, 이 조성의 최대 부향률),
    지표 19종·JSON schema 0.3.0·Excel `Balance` 시트, 워크벤치 v0.3(GCMS 탭, STUDIO로 배합 보내기).
-4. **0.4 (다음)** — 아코드 저장/버전 관리, 다국어(EN·JP) UI, 실험 설계 모듈(희석 계열·패널 척도),
-   GC-MS retention index 기반 동정 보조.
+4. **Core 0.4 (지금)** — **RI 교차 검증**(문헌 기준표 43분자 중 DB-5 37·DB-Wax 36, Δ 판정 4단계,
+   미동정 피크 ±30 후보), **다중 노선 일괄 평가**(피부·공간·시향 1% + 아코드 프리셋 3종 + localStorage 저장),
+   지표 22종·참고문헌 15건·JSON schema 0.4.0·Excel `RICheck`·`RICandidates`·`Scenarios` 시트,
+   워크벤치 v0.4(컬럼 선택기·RI 배지·다중 노선 카드).
+5. **0.5 (다음)** — 아코드 버전 관리(이름·수정 이력), 다국어(EN·JP) UI, 실험 설계 모듈(희석 계열·패널 척도),
+   실험실 실측 GC-MS·RI 값으로 기준표 검증.
 
 ### CI (GitHub Actions)
 
@@ -209,8 +256,10 @@ OLFACTRA treats scent as data. From public chemistry, botany and history it
 (1) recommends an accord for a mood/season/room/style, (2) computes a DIY
 formula with a safety gate and a note-balance diagnosis, (3) documents the
 origins of aromatic materials, (4) lets you explore fragrance molecules and their
-odour profiles, and (5) reads a GC-MS composition table, matches it to the
-molecule library and rebuilds the measured blend inside the same safety gate.
+odour profiles, (5) reads a GC-MS composition table, matches it to the molecule
+library and rebuilds the measured blend inside the same safety gate, and
+(6) cross-checks a measured retention index against a published NIST compilation
+and judges the same concentrate on skin, ambient and a 1 % scent card.
 
 It is deliberately **not** a scent-prediction oracle. It narrows the search
 space from public data and hands the candidate back to a human nose, a GC-MS
@@ -255,8 +304,11 @@ folder `/web`.
 | POST | `/api/formulate` | formula + per-material safety verdict |
 | POST | `/api/recipe?fmt=json\|csv\|md` | same formula as a JSON bundle, CSV or Markdown report |
 | POST | `/api/compare?fmt=json\|md` | two formulas side by side (notes, properties, headroom) |
-| POST | `/api/gcms?fmt=json\|md` | GC-MS table (`csv` or `components`) → coverage, reconstruction, safety gate |
+| POST | `/api/gcms?fmt=json\|md&column=db5\|wax` | GC-MS table (`csv` or `components`) → coverage, RI check, reconstruction, safety gate |
 | GET | `/api/gcms/examples` | bundled demo compositions (illustrative, not measured here) |
+| GET | `/api/scenarios` | the three exposure scenarios and the accord presets |
+| POST | `/api/scenarios` | one composition judged on skin · ambient · 1 % scent card |
+| GET | `/api/ri` | literature retention-index table, columns, thresholds, boundary |
 | GET | `/api/provenance` | indicator registry (`kind`, `context` filters) |
 | GET | `/api/descriptors` | derived LogP/TPSA/HBD/HBA/rotors and their method |
 | GET | `/api/library.csv` | molecules or atlas as CSV |
@@ -277,6 +329,7 @@ olfactra_core/
   atlas.py        # 22 historical/forest entries with sources and cautions
   studio.py       # product types, dilution math, exposure-aware safety gate, balance diagnosis
   gcms.py         # GC-MS table/JSON parser, library matching, composition reconstruction
+  retention.py    # literature Kováts RI table (DB-5 · DB-Wax), verification and candidates
   recommender.py  # 15 curated accords, interpretable tag scoring
   exporter.py     # CSV / JSON / multi-sheet Excel / Markdown, GC-MS report
   cli.py          # python -m olfactra_core ...

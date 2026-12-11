@@ -174,6 +174,16 @@ _ADAMS = Reference(
     "정유 성분의 GC-MS 동정·머무름 지수·대표 조성 범위를 다루는 공개 참고서",
     url="https://search.worldcat.org/search?q=Identification+of+Essential+Oil+Components+by+Gas+Chromatography",
 )
+_BABUSHOK = Reference(
+    "Babushok, Linstrom & Zenkevich 2011",
+    "정유 성분 505종의 컬럼 계열별 평균 머무름 지수와 신뢰구간(NIST 공개 참조 데이터)",
+    doi="10.1063/1.3653552",
+)
+_NIST_RI = Reference(
+    "NIST GC Method / Retention Index Database",
+    "극성·비극성 컬럼의 머무름 지수와 GC 조건을 모은 공개 데이터베이스",
+    url="https://chemdata.nist.gov/mass-spc/ri/",
+)
 
 
 # --------------------------------------------------------------------------- registry
@@ -531,6 +541,77 @@ INDICATORS: tuple[Indicator, ...] = (
         references=(_PUBLIC_GUIDANCE, _IFRA),
     ),
     Indicator(
+        id="gcms_ri_verification",
+        label_ko="GC-MS 머무름 지수(RI) 교차 검증",
+        label_en="GC-MS retention-index cross-check",
+        kind="derived",
+        unit="RI 단위 · Δ",
+        formula=(
+            "Δ = RI_input − RI_lit(컬럼 상) ;  |Δ| ≤ 20 일치 · 21–50 주의 · > 50 불일치 · 문헌값 없음 → no_ref"
+        ),
+        inputs=("입력 조성표의 RI·RI_DB5·RI_WAX 열", "컬럼 상(db5|wax)", "문헌 RI 기준표"),
+        basis_ko=(
+            "입력 표의 RI를 CID·CAS·이름으로 매칭된 분자의 공개 문헌 평균 RI(5% 페닐 메틸실리콘·"
+            "폴리에틸렌글리콜 컬럼)와 비교해 차이를 계산합니다. 기준표는 Babushok 등(2011)의 "
+            "컬럼 계열별 평균값을 그대로 쓰고, 기준표에 없는 분자는 추정하지 않고 '문헌값 없음'으로 "
+            "남깁니다."
+        ),
+        boundary_ko=(
+            "RI 일치는 동정을 뒷받침하는 보조 근거일 뿐입니다. RI는 컬럼·필름 두께·온도 프로그램·"
+            "운반 기체에 따라 달라지고 문헌값도 ±10~30 흩어지며, 이성질체는 한 컬럼에서 같은 RI를 "
+            "가질 수 있습니다. 불일치가 나도 자동으로 다른 분자로 바꾸지 않습니다."
+        ),
+        used_in=("GCMS", "보고서", "Excel"),
+        references=(_BABUSHOK, _NIST_RI, _ADAMS),
+    ),
+    Indicator(
+        id="gcms_ri_candidates",
+        label_ko="GC-MS 미동정 피크 RI 후보",
+        label_en="GC-MS RI candidates for unidentified peaks",
+        kind="derived",
+        unit="분자 후보 (최대 3개)",
+        formula=(
+            "candidates = { m : |RI_input − RI_lit(m, 컬럼 상)| ≤ 30 }, RI 차이 오름차순, 최대 3개"
+        ),
+        inputs=("미매칭 피크의 RI", "문헌 RI 기준표", "분자 라이브러리"),
+        basis_ko=(
+            "매칭에 실패한 피크에 RI가 있으면 같은 컬럼 상에서 RI가 ±30 이내인 라이브러리 분자를 "
+            "RI 차이 순으로 최대 3개 제시합니다. 후보는 연구자가 표준품·질량 스펙트럼으로 확인할 "
+            "대상 목록입니다."
+        ),
+        boundary_ko=(
+            "후보는 동정이 아니며 자동 채택되지 않습니다 — 피크는 미매칭 상태 그대로 계산에서 빠져 "
+            "있습니다. RI만으로는 이성질체·공용출을 구분할 수 없고, 기준표에 없는 분자는 후보에 "
+            "오를 수 없습니다."
+        ),
+        used_in=("GCMS", "보고서"),
+        references=(_BABUSHOK,),
+    ),
+    Indicator(
+        id="multi_scenario_evaluation",
+        label_ko="다중 노선 일괄 평가",
+        label_en="Multi-scenario evaluation",
+        kind="heuristic",
+        unit="판정 · % w/w · %",
+        formula=(
+            "시나리오 s마다: formulate(pt_s, V_s, L_s, shares) → status · headroom ; "
+            "balance_diagnosis → flags ; max_load_pct = max_load_for_composition()"
+        ),
+        inputs=("배합 조성", "제형별 노출 경로 계수", "시나리오별 부향률·용량"),
+        basis_ko=(
+            "같은 조성을 피부 도포(EDP, IFRA Cat.4), 공간 디퓨징(리드 디퓨저, Cat.10A), "
+            "산림 피톤치드 시향(1% 시향지) 세 조건에 넣어 같은 계량 모델로 판정·상한 여유·"
+            "최대 부향률을 나란히 계산합니다. 계산은 STUDIO와 동일한 함수를 그대로 씁니다."
+        ),
+        boundary_ko=(
+            "판정·상한·최대 부향률은 모두 휴리스틱 안전 게이트와 노트 작업 범위에서 나온 값으로, "
+            "IFRA 인증·규제 판단·화장품 안전성 평가가 아닙니다. 기본 부향률은 비교를 위한 작업 "
+            "조건이며, 한 노선에서 적합하다고 다른 노선에서도 적합한 것은 아닙니다."
+        ),
+        used_in=("STUDIO", "API", "보고서", "Excel"),
+        references=(_IFRA, _PUBLIC_GUIDANCE),
+    ),
+    Indicator(
         id="conformer_3d",
         label_ko="3차원 구조(conformer)",
         label_en="3-D conformer",
@@ -634,7 +715,7 @@ BOUNDARIES: dict[str, str] = {
 def as_dict() -> dict[str, Any]:
     """Serialisable registry, used by the API, the reports and the web panel."""
     return {
-        "schema_version": "0.3.0",
+        "schema_version": "0.4.0",
         "kinds": [{"id": k, "label": KINDS[k], "description_ko": KIND_DESCRIPTION_KO[k]}
                   for k in KIND_ORDER],
         "counts": counts(),

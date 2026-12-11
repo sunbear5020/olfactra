@@ -1,0 +1,17 @@
+# dataset: 라벤더(Lavandula angustifolia) 꽃 정유 — 극성 컬럼(DB-Wax) 예시 조성
+# note: OLFACTRA 재현용 예시입니다. 조성은 gcms_lavender.csv와 같고, RI 열만 극성 컬럼(DB-Wax) 기준으로 바꾼 형식 예시입니다.
+# note: RI 값은 문헌(Babushok et al. 2011)의 PEG(DB-Wax 계열) 평균값을 정수로 반올림한 것이며, 특정 시료의 실측값이 아닙니다.
+# units: area %
+Compound;CAS;RI (DB-Wax);Area (%)
+Linalool;78-70-6;1543;38.50
+Linalyl acetate;115-95-7;1554;36.50
+Lavandulyl acetate;25905-14-0;;5.20
+Terpinen-4-ol;562-74-3;1601;4.00
+alpha-Terpineol;98-55-5;1694;2.80
+Camphor;76-22-2;1515;3.40
+Limonene;138-86-3;1198;1.40
+"1,8-Cineole";470-82-6;1211;2.00
+beta-Caryophyllene;87-44-5;1599;1.90
+Geraniol;106-24-1;1839;1.90
+Coumarin;91-64-5;;0.40
+Total;;;98.00

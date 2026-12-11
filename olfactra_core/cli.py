@@ -10,7 +10,9 @@ Examples
     python -m olfactra_core formulate --product edp --accord "linalool=60,cedrol=40" --out report.md
     python -m olfactra_core compare --a forest-breath --b frankincense-rite --volume 100
     python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --load 20
+    python -m olfactra_core gcms examples/gcms_lavender_wax.csv --column wax --md
     python -m olfactra_core gcms --demo lavender --md --out lavender-report.md
+    python -m olfactra_core scenarios --accord "linalool=30,cedrol=20,eugenol=2,limonene=48"
     python -m olfactra_core provenance --kind heuristic
 """
 from __future__ import annotations
@@ -19,7 +21,9 @@ import argparse
 import json
 from pathlib import Path
 
-from . import __version__, atlas, compare, exporter, gcms, molecule, provenance, recommender, studio
+from . import (
+    __version__, atlas, compare, exporter, gcms, molecule, provenance, recommender, retention, studio,
+)
 from .molecule import NOTE_LABELS_KO
 
 
@@ -221,7 +225,7 @@ def cmd_gcms(args: argparse.Namespace) -> None:
         return
 
     analysis = gcms.analyze(path, product_type=args.product, volume_ml=args.volume,
-                            load_pct=args.load, label=args.name or "")
+                            load_pct=args.load, label=args.name or "", column=args.column)
     if args.json:
         print(analysis.to_json())
     elif args.md:
@@ -232,6 +236,15 @@ def cmd_gcms(args: argparse.Namespace) -> None:
               f"성분 {cov['components_total']}종")
         print(f"매칭 {cov['components_matched']}종 ({cov['matched_pct_count']:.1f}%) · "
               f"매칭 면적 {cov['matched_area_pct']:.1f}% · 미매칭 {cov['components_unmatched']}종")
+        ri = analysis.ri_summary
+        if ri.get("checked"):
+            counts = ri["counts"]
+            print(f"RI 교차 검증 ({ri['column_label_ko']}): 확인 {ri['checked']}종 — "
+                  f"일치 {counts['verified']} · 주의 {counts['caution']} · "
+                  f"불일치 {counts['mismatch']} · 문헌값 없음 {counts['no_ref']} · "
+                  f"RI 후보 피크 {ri['candidate_peaks']}종")
+        elif cov.get("components_with_ri"):
+            print("RI 교차 검증: RI 값은 있으나 매칭된 성분이 없어 판정하지 않았습니다.")
         print(f"{'성분':22s} {'%':>7s} {'매칭':18s} {'방법':8s} 노트")
         for m in analysis.matches:
             if m.matched:
@@ -265,6 +278,45 @@ def cmd_gcms(args: argparse.Namespace) -> None:
     if args.out:
         path_out = exporter.write_gcms(analysis, args.out)
         print(f"저장: {path_out}")
+
+
+def cmd_scenarios(args: argparse.Namespace) -> None:
+    accord = _parse_accord(args.accord) if args.accord else None
+    if accord is None:
+        picks = recommender.recommend(
+            mood=args.mood, season=args.season, space=args.space, style=args.style, limit=1
+        )
+        accord = picks[0].accord.materials
+        print(f"# 조건에 맞는 아코드 '{picks[0].accord.name_ko}'로 계산합니다")
+    result = studio.evaluate_scenarios(accord)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"{'노선':22s} {'부향률':>6s} {'판정':>6s} {'여유%':>7s} {'최대부향률':>8s}  노트 범위 밖")
+        for s in result["scenarios"]:
+            print(f"{s['label_ko']:22s} {s['load_pct']:6.1f} {s['status_ko']:>6s} "
+                  f"{s['headroom_pct']:7.1f} {s['max_load_pct']:8.1f}  "
+                  f"{', '.join(s['outside_bands']) or '—'}")
+        print(f"\n{result['summary']['summary_ko']}")
+        print(f"! {result['boundary_ko']}")
+    if args.out:
+        out = Path(args.out)
+        if out.suffix.lower() == ".json":
+            out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        elif out.suffix.lower() in (".md", ".markdown"):
+            lines = ["# OLFACTRA — 다중 노선 비교", "", result["summary"]["summary_ko"], "",
+                     "| 노선 | IFRA 참고 | 제형 | 부향률 % | 판정 | 상한 여유 % | 최대 부향률 % |",
+                     "| --- | --- | --- | ---: | --- | ---: | ---: |"]
+            for s in result["scenarios"]:
+                lines.append(
+                    f"| {s['label_ko']} | {s['ifra_category']} | {s['product_type_name_ko']} | "
+                    f"{s['load_pct']:g} | {s['status_ko']} | {s['headroom_pct']:.1f} | {s['max_load_pct']:g} |"
+                )
+            lines += ["", f"> {result['boundary_ko']}", ""]
+            out.write_text("\n".join(lines), encoding="utf-8")
+        else:
+            raise SystemExit(f"unsupported scenarios format {out.suffix!r}; use .json or .md")
+        print(f"저장: {out}")
 
 
 def cmd_provenance(args: argparse.Namespace) -> None:
@@ -318,7 +370,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--space", choices=sorted(recommender.SPACES))
     f.add_argument("--style", choices=sorted(recommender.STYLES))
     f.add_argument("--out", default=None, help="recipe.csv | .json | .xlsx | .md")
-    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.3.0)")
+    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.4.0)")
     f.add_argument("--md", action="store_true", help="print the Markdown report")
     f.set_defaults(func=cmd_formulate)
 
@@ -344,11 +396,23 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--volume", type=float, default=50.0)
     g.add_argument("--load", type=float, default=None)
     g.add_argument("--name", default=None, help="시료 이름")
-    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.3.0)")
+    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.4.0)")
     g.add_argument("--md", action="store_true", help="Markdown 보고서")
     g.add_argument("--studio", action="store_true", help="매칭 조성을 STUDIO 배합표로 출력")
-    g.add_argument("--out", default=None, help="report.md | report.json")
+    g.add_argument("--column", default="db5", choices=sorted(retention.COLUMN_ORDER),
+                   help="입력 RI 열의 컬럼 상: db5(비극성) | wax(극성)")
+    g.add_argument("--out", default=None, help="report.md | report.json | report.xlsx")
     g.set_defaults(func=cmd_gcms)
+
+    sc = sub.add_parser("scenarios", help="같은 조성을 피부·공간 디퓨징·산림 시향으로 일괄 평가")
+    sc.add_argument("--accord", default=None, help="'linalool=40,cedrol=30,limonene=30' (없으면 추천 아코드)")
+    sc.add_argument("--mood", choices=sorted(recommender.MOODS))
+    sc.add_argument("--season", choices=sorted(recommender.SEASONS))
+    sc.add_argument("--space", choices=sorted(recommender.SPACES))
+    sc.add_argument("--style", choices=sorted(recommender.STYLES))
+    sc.add_argument("--json", action="store_true")
+    sc.add_argument("--out", default=None, help="scenarios.json | scenarios.md")
+    sc.set_defaults(func=cmd_scenarios)
 
     pv = sub.add_parser("provenance", help="지표 정의·출처·경계 레지스트리")
     pv.add_argument("--kind", default=None, choices=sorted(provenance.KINDS))

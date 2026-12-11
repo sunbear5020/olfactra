@@ -148,7 +148,7 @@ class Comparison:
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": "0.3.0",
+            "schema_version": "0.4.0",
             "labels": {"a": self.label_a, "b": self.label_b},
             "a": {
                 "label": self.label_a,
@@ -294,7 +294,7 @@ def markdown(comparison: Comparison) -> str:
     lines = [
         "# OLFACTRA — 배합 비교 보고서",
         "",
-        f"- 버전: **{__version__}** · schema 0.3.0 · MIT",
+        f"- 버전: **{__version__}** · schema 0.4.0 · MIT",
         f"- A: **{comparison.label_a}** — {ha.product_type.name_ko} {ha.volume_ml:g} mL, "
         f"부향률 {ha.load_pct:g}%",
         f"- B: **{comparison.label_b}** — {hb.product_type.name_ko} {hb.volume_ml:g} mL, "

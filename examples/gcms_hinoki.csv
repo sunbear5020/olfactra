@@ -1,25 +1,26 @@
 # dataset: 편백(Chamaecyparis obtusa) 잎 정유 — 예시 조성
 # note: OLFACTRA 재현용 예시입니다. 편백 정유의 대표적인 공개 조성 범위를 참고해 만든 값이며, 특정 시료의 실측값이 아닙니다.
 # note: 성분명·CAS·CID는 공개 화학 레코드 기준이고, 조성은 형식 재현을 위한 예시값입니다.
+# note: RI 열은 형식 재현용 예시입니다 — 문헌(Babushok et al. 2011)의 DB-5 평균값을 정수로 반올림해 넣었고, 특정 시료의 실측 RI가 아닙니다. 라이브러리에 없는 성분(Elemol·alpha-Cadinol·alpha-Muurolol·gamma-Terpinene)은 문헌값을 그대로 적어 미매칭 피크의 RI 후보 표시를 시험할 수 있게 했습니다. Hinokitiol은 공개 기준표에 RI가 없어 비워 두었습니다.
 # units: area %
-Compound,CAS,PubChem CID,RT (min),Area %
-alpha-Pinene,80-56-8,6654,6.42,36.00
-Sabinene,3387-41-5,18818,7.85,10.50
-beta-Pinene,127-91-3,14896,8.10,6.00
-Myrcene,123-35-3,31253,8.65,3.60
-alpha-Terpinene,99-86-5,7462,9.30,1.80
-Limonene,138-86-3,22311,10.15,8.20
-"1,8-Cineole",470-82-6,2758,10.60,2.40
-gamma-Terpinene,99-85-4,,11.20,1.10
-Terpinen-4-ol,562-74-3,11230,14.80,3.90
-alpha-Terpineol,98-55-5,17100,16.10,4.60
-Bornyl acetate,5655-61-8,93009,17.90,3.20
-beta-Caryophyllene,87-44-5,5281515,24.30,2.10
-alpha-Humulene,6753-98-6,5281520,25.60,0.90
-Germacrene D,23986-74-5,5317570,26.40,2.60
-delta-Cadinene,483-76-1,441005,27.10,1.90
-Elemol,639-99-6,,28.90,5.10
-alpha-Cadinol,481-34-5,,30.20,2.30
-alpha-Muurolol,19435-97-3,,30.85,1.50
-Hinokitiol,499-44-5,3611,32.40,0.35
-Total,,,,98.05
+Compound,CAS,PubChem CID,RT (min),RI (DB-5),Area %
+alpha-Pinene,80-56-8,6654,6.42,936,36.00
+Sabinene,3387-41-5,18818,7.85,973,10.50
+beta-Pinene,127-91-3,14896,8.10,978,6.00
+Myrcene,123-35-3,31253,8.65,989,3.60
+alpha-Terpinene,99-86-5,7462,9.30,1017,1.80
+Limonene,138-86-3,22311,10.15,1030,8.20
+"1,8-Cineole",470-82-6,2758,10.60,1032,2.40
+gamma-Terpinene,99-85-4,,11.20,1060,1.10
+Terpinen-4-ol,562-74-3,11230,14.80,1177,3.90
+alpha-Terpineol,98-55-5,17100,16.10,1190,4.60
+Bornyl acetate,5655-61-8,93009,17.90,1284,3.20
+beta-Caryophyllene,87-44-5,5281515,24.30,1420,2.10
+alpha-Humulene,6753-98-6,5281520,25.60,1453,0.90
+Germacrene D,23986-74-5,5317570,26.40,1481,2.60
+delta-Cadinene,483-76-1,441005,27.10,1523,1.90
+Elemol,639-99-6,,28.90,1549,5.10
+alpha-Cadinol,481-34-5,,30.20,1653,2.30
+alpha-Muurolol,19435-97-3,,30.85,1646,1.50
+Hinokitiol,499-44-5,3611,32.40,,0.35
+Total,,,,,98.05

@@ -21,9 +21,20 @@ What this module does
    material is judged against its working ceiling.  ``to_studio_formula()``
    returns that STUDIO formula directly so the workbench and the CLI can carry
    the GC-MS result into the blender in one step.
+5. **(0.4.0) Cross-check retention indices.**  When the table carries an RI
+   column (``RI``, ``RI_DB5``, ``RI_WAX``, ``Kovats``, ``LRI``), every matched
+   component is compared with the public literature value on the chosen column
+   class (:mod:`olfactra_core.retention`) and gets ``ri_delta`` / ``ri_status``.
+   A peak that stays **unmatched** but has an RI gets up to three neighbour
+   *candidates* (±30 RI units) — shown as candidates, never substituted.
 
 Honesty rules kept here
 -----------------------
+* **RI agreement is support, not identity.**  A matching retention index is one
+  more piece of evidence, not proof: the same molecule can shift by tens of
+  units with column and programme, and isomers can coincide on one column.  A
+  peak whose RI is far off keeps its library match **and** the mismatch label
+  (or, if unmatched, its candidates) — the reader decides.
 * **Area % is not mass %.**  A GC-MS area % is a detector-response share unless
   response factors are applied; it is a *measured* instrument output, but it is
   not a gravimetric composition.  Every report says this next to the numbers.
@@ -46,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-from . import __version__, compare, molecule as mol_lib, provenance, pyrfume, studio
+from . import __version__, compare, molecule as mol_lib, provenance, pyrfume, retention, studio
 
 #: recognised header names per field, compared after :func:`_norm_key`
 COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
@@ -69,7 +80,25 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
         "rt", "rt min", "rt_min", "retention time", "retention_time", "retention time min",
         "r.t.", "r.t", "머무름시간", "체류시간",
     ),
+    "ri": (
+        "ri", "ri kovats", "ri (kovats)", "retention index", "retention_index", "ri index",
+        "kovats", "kovats index", "kovats ri", "ki", "lri", "머무름지수", "머무름 지수",
+        "리텐션인덱스", "리텐션 인덱스", "보유지수", "유지지수",
+    ),
+    "ri_db5": (
+        "ri db5", "ri_db5", "ri db 5", "ri db-5", "ri_db-5", "db5 ri", "db-5 ri", "db 5 ri",
+        "ri hp5", "ri_hp5", "ri hp-5", "ri hp 5", "hp5 ri", "ri se54", "ri dims5p",
+        "kovats db5", "lri db5", "lri_db5", "ri 비극성", "비극성 ri",
+    ),
+    "ri_wax": (
+        "ri wax", "ri_wax", "ri dbwax", "ri db wax", "ri db-wax", "ri_db-wax", "db-wax ri",
+        "dbwax ri", "wax ri", "ri peg", "ri_peg", "peg ri", "ri innowax", "ri carbowax",
+        "kovats wax", "lri wax", "lri_wax", "ri 극성", "극성 ri",
+    ),
 }
+
+#: fields that carry a retention index and the column class each one means
+RI_FIELDS: dict[str, str] = {"ri_db5": "db5", "ri_wax": "wax"}
 
 
 def _norm_key(text: str) -> str:
@@ -243,12 +272,15 @@ class Component:
     cid: int | None = None
     rt_min: float | None = None
     row: int = 0
+    ri: float | None = None
+    ri_column: str | None = None     # db5 | wax — the column class the RI belongs to
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "raw_name": self.raw_name, "name": self.name, "cas": self.cas,
             "cid": self.cid, "value_pct": round(self.value_pct, 4),
-            "rt_min": self.rt_min, "row": self.row,
+            "rt_min": self.rt_min, "ri": self.ri, "ri_column": self.ri_column,
+            "row": self.row,
         }
 
 
@@ -263,6 +295,7 @@ class GcmsDataset:
     metadata: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     columns: dict[str, str] = field(default_factory=dict)
+    ri_column: str = "db5"        # column class a bare RI column is read against
 
     @property
     def total_value(self) -> float:
@@ -283,6 +316,9 @@ class GcmsDataset:
             "total_value": round(self.total_value, 3),
             "metadata": list(self.metadata), "notes": list(self.notes),
             "columns": dict(self.columns),
+            "ri_column": self.ri_column,
+            "ri_column_label_ko": retention.COLUMN_LABELS_KO.get(self.ri_column, self.ri_column),
+            "components_with_ri": sum(1 for c in self.components if c.ri is not None),
             "components": [c.as_dict() for c in self.components],
         }
 
@@ -352,7 +388,8 @@ def _metadata_value(metadata: Sequence[str], key: str) -> str:
     return ""
 
 
-def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
+def parse_table(text: str, *, label: str = "", source: str = "",
+                column: str = "db5") -> GcmsDataset:
     """Parse a CSV / TSV / pasted GC-MS composition table.
 
     Handles a preamble of ``#`` comment lines (instrument methods, a dataset
@@ -360,7 +397,12 @@ def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
     ``total``/``합계``.  Raises :class:`ValueError` when no component-name column
     or no percentage column exists, because a composition without a weight is not
     a composition.
+
+    ``column`` names the stationary phase a bare ``RI``/``Kovats``/``LRI`` column
+    was measured on (``"db5"`` or ``"wax"``); a table that carries ``RI_DB5`` or
+    ``RI_WAX`` overrides it per row.
     """
+    ri_column_default = retention.normalise_column(column)
     raw = str(text or "").replace("\ufeff", "")
     lines = raw.splitlines()
     metadata: list[str] = []
@@ -400,6 +442,9 @@ def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
     cas_idx = next((i for i, f in colmap.items() if f == "cas"), None)
     cid_idx = next((i for i, f in colmap.items() if f == "cid"), None)
     rt_idx = next((i for i, f in colmap.items() if f == "rt_min"), None)
+    ri_idx = next((i for i, f in colmap.items() if f == "ri"), None)
+    ri_db5_idx = next((i for i, f in colmap.items() if f == "ri_db5"), None)
+    ri_wax_idx = next((i for i, f in colmap.items() if f == "ri_wax"), None)
     value_idx = area_idx if area_idx is not None else conc_idx
     basis = "area_pct" if area_idx is not None else "concentration_pct"
     if area_idx is not None and conc_idx is not None:
@@ -427,6 +472,16 @@ def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
         if value <= 0:
             notes.append(f"{i + 1}행 '{name}': 조성 {value:g}%는 0 이하라 제외했습니다.")
             continue
+        ri_value: float | None = None
+        ri_col: str | None = None
+        for field_name, idx in (("ri_db5", ri_db5_idx), ("ri_wax", ri_wax_idx), ("ri", ri_idx)):
+            if idx is None or len(cells) <= idx:
+                continue
+            candidate = _to_float(cells[idx])
+            if candidate is not None and candidate > 0:
+                ri_value = candidate
+                ri_col = RI_FIELDS.get(field_name) or ri_column_default
+                break
         components.append(Component(
             raw_name=name,
             name=re.sub(r"\s+", " ", name).strip(),
@@ -435,6 +490,8 @@ def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
             cid=_to_int(cells[cid_idx]) if cid_idx is not None and len(cells) > cid_idx else None,
             rt_min=_to_float(cells[rt_idx]) if rt_idx is not None and len(cells) > rt_idx else None,
             row=i + 1,
+            ri=ri_value,
+            ri_column=ri_col,
         ))
 
     if not components:
@@ -455,12 +512,14 @@ def parse_table(text: str, *, label: str = "", source: str = "") -> GcmsDataset:
         metadata=metadata,
         notes=notes,
         columns={v: header_cells[k].strip() for k, v in colmap.items()},
+        ri_column=ri_column_default,
     )
 
 
 def parse_json(payload: str | bytes | Mapping | Sequence, *, label: str = "",
-               source: str = "") -> GcmsDataset:
+               source: str = "", column: str = "db5") -> GcmsDataset:
     """Parse the JSON shape of a composition: a list of rows or a name→% map."""
+    ri_column_default = retention.normalise_column(column)
     data = json.loads(payload) if isinstance(payload, (str, bytes)) else payload
     meta: list[str] = []
     if isinstance(data, Mapping):
@@ -523,21 +582,33 @@ def parse_json(payload: str | bytes | Mapping | Sequence, *, label: str = "",
             rt = _to_float(norm.get(_norm_key(key)))
             if rt is not None:
                 break
-        components.append(Component(raw_name=name, name=name, value_pct=value, cas=cas, cid=cid, rt_min=rt, row=i))
+        ri = None
+        ri_col = None
+        for field_name in ("ri_db5", "ri_wax", "ri"):
+            for key in COLUMN_ALIASES[field_name]:
+                v = _to_float(norm.get(_norm_key(key)))
+                if v is not None and v > 0:
+                    ri = v
+                    ri_col = RI_FIELDS.get(field_name) or ri_column_default
+                    break
+            if ri is not None:
+                break
+        components.append(Component(raw_name=name, name=name, value_pct=value, cas=cas, cid=cid,
+                                    rt_min=rt, row=i, ri=ri, ri_column=ri_col))
     if not components:
         raise ValueError("JSON에서 성분을 하나도 읽지 못했습니다.")
     return GcmsDataset(components=components, basis=basis, label=label, source=source,
-                       metadata=meta, notes=notes)
+                       metadata=meta, notes=notes, ri_column=ri_column_default)
 
 
-def load(path: str | Path, *, label: str = "") -> GcmsDataset:
+def load(path: str | Path, *, label: str = "", column: str = "db5") -> GcmsDataset:
     """Read a composition file (.json parsed as JSON, anything else as a table)."""
     p = Path(path)
     text = p.read_text(encoding="utf-8-sig")
     if p.suffix.lower() == ".json":
-        ds = parse_json(text, label=label, source=str(p))
+        ds = parse_json(text, label=label, source=str(p), column=column)
     else:
-        ds = parse_table(text, label=label, source=str(p))
+        ds = parse_table(text, label=label, source=str(p), column=column)
     ds.label = ds.label or p.stem
     return ds
 
@@ -580,6 +651,8 @@ class ComponentMatch:
     identity: str | None = None   # measured (CID/CAS) | derived (name)
     note_ko: str = ""
     reason_ko: str = ""
+    ri_check: dict[str, Any] | None = None
+    ri_candidates: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def matched(self) -> bool:
@@ -598,6 +671,10 @@ class ComponentMatch:
             }
         else:
             base["match"] = {"id": None, "method": "none", "reason_ko": self.reason_ko}
+        if self.ri_check:
+            base["ri_check"] = dict(self.ri_check)
+        if self.ri_candidates:
+            base["ri_candidates"] = [dict(c) for c in self.ri_candidates]
         return base
 
 
@@ -610,9 +687,26 @@ _METHOD_LABEL_KO = {
 }
 
 
-def match_component(component: Component) -> ComponentMatch:
-    """Match one peak to the library: CID → CAS → name/synonym, in that order."""
+def match_component(component: Component, column: str | None = None) -> ComponentMatch:
+    """Match one peak to the library: CID → CAS → name/synonym, in that order.
+
+    A retention index, when present, is checked against the literature value of
+    the matched molecule (``ri_check``) or used to propose neighbour candidates
+    for an unmatched peak (``ri_candidates``).  Neither changes the match.
+    """
     _build_indexes()
+    col = retention.normalise_column(column or component.ri_column or "db5")
+    match = _match_identity(component)
+    if component.ri is not None:
+        if match.matched:
+            match.ri_check = retention.verify(match.molecule_id, component.ri, col)
+        else:
+            match.ri_candidates = retention.candidates(component.ri, col)
+    return match
+
+
+def _match_identity(component: Component) -> ComponentMatch:
+    """CID → CAS → name lookup, without the RI cross-check."""
     if component.cid is not None:
         mid = _CID_INDEX.get(int(component.cid))
         if mid:
@@ -643,8 +737,8 @@ def match_component(component: Component) -> ComponentMatch:
     return ComponentMatch(component, None, "none", None, reason_ko=reason)
 
 
-def match_all(components: Iterable[Component]) -> list[ComponentMatch]:
-    return [match_component(c) for c in components]
+def match_all(components: Iterable[Component], column: str | None = None) -> list[ComponentMatch]:
+    return [match_component(c, column) for c in components]
 
 
 def matching_index() -> dict[str, Any]:
@@ -689,6 +783,7 @@ class GcmsAnalysis:
     composition: dict[str, Any]
     diagnosis: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
+    ri_summary: dict[str, Any] = field(default_factory=dict)
 
     # -- derived views ----------------------------------------------------
     def to_studio_formula(self, product_type: str | None = None,
@@ -711,6 +806,14 @@ class GcmsAnalysis:
     def unmatched(self) -> list[ComponentMatch]:
         return [m for m in self.matches if not m.matched]
 
+    def ri_checks(self) -> list[dict[str, Any]]:
+        """Every RI verdict of this analysis (matched peaks only)."""
+        return [m.ri_check for m in self.matches if m.ri_check]
+
+    def ri_candidates(self) -> list[ComponentMatch]:
+        """Unmatched peaks that carry RI candidates."""
+        return [m for m in self.matches if not m.matched and m.ri_candidates]
+
     def markdown(self, title: str | None = None) -> str:
         return _markdown(self, title=title)
 
@@ -729,6 +832,7 @@ class GcmsAnalysis:
             },
             "dataset": self.dataset.as_dict(),
             "coverage": self.coverage,
+            "ri_summary": self.ri_summary,
             "components": [m.as_dict() for m in self.matches],
             "unmatched": [m.as_dict() for m in self.unmatched()],
             "composition": self.composition,
@@ -743,7 +847,8 @@ class GcmsAnalysis:
                 "diagnosis": self.diagnosis,
             },
             "warnings": self.warnings,
-            "boundaries": {**provenance.BOUNDARIES, "gcms": BOUNDARIES["gcms"], "composition": BOUNDARIES["composition"]},
+            "boundaries": {**provenance.BOUNDARIES, "gcms": BOUNDARIES["gcms"],
+                           "composition": BOUNDARIES["composition"], "ri": BOUNDARIES["ri"]},
         }
         if include_methodology:
             bundle["methodology"] = provenance.as_dict()
@@ -755,7 +860,7 @@ class GcmsAnalysis:
 
 
 #: document shape of the GC-MS bundle
-SCHEMA_VERSION = "0.3.0"
+SCHEMA_VERSION = "0.4.0"
 
 #: minimum matched-area share before the reconstruction is called "partial"
 PARTIAL_COVERAGE_PCT = 50.0
@@ -771,6 +876,7 @@ BOUNDARIES: dict[str, str] = {
         "냄새 강도나 완성된 혼합물의 향을 예측하지 않으며, 매칭되지 않은 피크는 계산에서 빠져 있어 "
         "커버리지가 낮을수록 대표성이 떨어집니다."
     ),
+    "ri": retention.BOUNDARY_KO,
 }
 
 
@@ -782,31 +888,36 @@ def analyze(
     load_pct: float | None = None,
     label: str = "",
     source: str = "",
+    column: str = "db5",
 ) -> GcmsAnalysis:
     """Parse + match + reconstruct + safety-gate one composition.
 
     ``data`` is a :class:`GcmsDataset`, a file path, a table string or already
     parsed JSON.  A string is treated as a path when it exists on disk, otherwise
-    as table text.
+    as table text.  ``column`` selects the stationary phase (``"db5"`` or
+    ``"wax"``) that a bare RI column belongs to.
     """
+    col = retention.normalise_column(column)
     if isinstance(data, GcmsDataset):
         dataset = data
+        if not dataset.ri_column:
+            dataset.ri_column = col
     elif isinstance(data, (Mapping, list, tuple)):
-        dataset = parse_json(data, label=label, source=source)
+        dataset = parse_json(data, label=label, source=source, column=col)
     else:
         text = str(data)
         p = Path(text)
         if "\n" not in text and p.exists():
-            dataset = load(p, label=label)
+            dataset = load(p, label=label, column=col)
         elif text.lstrip().startswith(("{", "[")):
-            dataset = parse_json(text, label=label, source=source)
+            dataset = parse_json(text, label=label, source=source, column=col)
         else:
-            dataset = parse_table(text, label=label, source=source)
+            dataset = parse_table(text, label=label, source=source, column=col)
     if label:
         dataset.label = label
 
     pt = studio.get_product_type(product_type)
-    matches = match_all(dataset.components)
+    matches = match_all(dataset.components, col)
     matched = [m for m in matches if m.matched]
 
     total_value = dataset.total_value or 1.0
@@ -834,6 +945,34 @@ def analyze(
         if not m.molecule_id:  # pragma: no cover - matched implies an id
             continue
         shares[m.molecule_id] = shares.get(m.molecule_id, 0.0) + m.component.value_pct
+
+    ri_checks = [m.ri_check for m in matches if m.ri_check]
+    candidate_peaks = [m for m in matches if not m.matched and m.ri_candidates]
+    ri_counts = retention.status_summary(ri_checks)
+    coverage.update({
+        "components_with_ri": sum(1 for c in dataset.components if c.ri is not None),
+        "ri_verified": ri_counts["verified"],
+        "ri_caution": ri_counts["caution"],
+        "ri_mismatch": ri_counts["mismatch"],
+        "ri_no_ref": ri_counts["no_ref"],
+        "ri_candidate_peaks": len(candidate_peaks),
+    })
+    ri_summary: dict[str, Any] = {
+        "column": col,
+        "column_label_ko": retention.COLUMN_LABELS_KO[col],
+        "source": retention.SOURCE_LABEL,
+        "doi": retention.SOURCE_DOI,
+        "components_with_ri": coverage["components_with_ri"],
+        "checked": len(ri_checks),
+        "counts": ri_counts,
+        "candidate_peaks": len(candidate_peaks),
+        "candidates_offered": sum(len(m.ri_candidates) for m in candidate_peaks),
+        "window": retention.RI_CANDIDATE_WINDOW,
+        "thresholds": {"verified_max": retention.RI_VERIFIED_MAX,
+                       "caution_max": retention.RI_CAUTION_MAX},
+        "boundary_ko": retention.BOUNDARY_KO,
+    }
+
     if shares:
         s = sum(shares.values())
         shares = {k: round(v / s * 100.0, 4) for k, v in shares.items()}
@@ -898,6 +1037,26 @@ def analyze(
             "면적%는 검출기 응답 기준입니다 — response factor를 적용하지 않으면 질량 조성과 다를 수 있고, "
             "같은 시료라도 컬럼·검출기 조건에 따라 값이 달라집니다."
         ))
+    if ri_checks:
+        if ri_counts["mismatch"]:
+            names = ", ".join(
+                mol_lib.get(m.molecule_id).name_ko for m in matches
+                if m.ri_check and m.ri_check["ri_status"] == "mismatch"
+            )
+            warnings.append(
+                f"RI가 문헌값과 50 넘게 어긋난 성분이 {ri_counts['mismatch']}종 있습니다 ({names}) — "
+                "동정을 그대로 두되 표준품 동시주입이나 다른 컬럼으로 확인하세요."
+            )
+        if ri_counts["no_ref"]:
+            warnings.append(
+                f"RI가 입력됐지만 기준표에 문헌값이 없는 성분이 {ri_counts['no_ref']}종 있습니다 — "
+                "판정하지 않고 '문헌값 없음'으로 남겼습니다."
+            )
+    if candidate_peaks:
+        warnings.append(
+            f"미매칭 피크 {len(candidate_peaks)}종에 RI 근접 후보를 참고용으로 표시했습니다 — "
+            "후보는 동정이 아니며, 피크는 미매칭 상태 그대로 계산에서 빠져 있습니다."
+        )
     if abs(dataset.total_value - 100.0) > 2.0:
         warnings.append(f"입력 조성 합계가 {dataset.total_value:.2f}%입니다(100%가 아님).")
 
@@ -905,7 +1064,7 @@ def analyze(
         dataset=dataset, matches=matches, product_type=pt, volume_ml=float(volume_ml),
         load_pct=formula.load_pct if formula else float(load_pct if load_pct is not None else pt.load_default),
         shares=shares, formula=formula, coverage=coverage, composition=composition,
-        diagnosis=diagnosis, warnings=warnings,
+        diagnosis=diagnosis, warnings=warnings, ri_summary=ri_summary,
     )
 
 
@@ -924,6 +1083,9 @@ def _markdown(a: GcmsAnalysis, title: str | None = None) -> str:
         f"- 입력: {ds.label or '—'} (`{ds.source or '붙여넣기'}`) · 조성 기준: **{ds.basis_label_ko}**",
         f"- 성분 {len(ds.components)}종 · 입력 합계 {ds.total_value:.2f}%",
         f"- STUDIO 판정 기준: {a.product_type.name_ko} {a.volume_ml:g} mL · 부향률 {a.load_pct:g}%",
+        (f"- RI 교차 검증: {a.ri_summary.get('column_label_ko', '—')} 기준 "
+         f"{a.ri_summary.get('checked', 0)}종 확인" if a.ri_summary.get("checked") else
+         "- RI 교차 검증: 입력에 RI 열이 없어 수행하지 않음"),
         "",
         "> 이 보고서는 입력 조성표를 공개 분자 라이브러리와 매칭해 **후보 조성**을 재구성한 것입니다. "
         "혼합물의 냄새를 예측하지 않으며, 관능평가·GC-MS 재분석·안전성 평가를 대체하지 않습니다.",
@@ -949,37 +1111,90 @@ def _markdown(a: GcmsAnalysis, title: str | None = None) -> str:
     out += [
         "## 2. 성분별 매칭",
         "",
-        "| # | 성분 | CAS | 면적/농도 % | 매칭 분자 | 방법 | 노트 |",
-        "| ---: | --- | --- | ---: | --- | --- | --- |",
+        "| # | 성분 | CAS | 면적/농도 % | RI (입력 / 문헌) | RI 검증 | 매칭 분자 | 방법 | 노트 |",
+        "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |",
     ]
     for i, m in enumerate(a.matches, start=1):
+        check = m.ri_check or {}
+        if check.get("input_ri") is not None:
+            ref = check.get("ref_ri")
+            ri_text = f"{check['input_ri']:g} / {ref:g}" if ref is not None else f"{check['input_ri']:g} / —"
+            ri_status = check.get("ri_status_ko", "—")
+            if check.get("ri_delta") is not None:
+                ri_status += f" (Δ{check['ri_delta']:+g})"
+        else:
+            ri_text, ri_status = "—", "—"
         if m.matched:
             mol = mol_lib.get(m.molecule_id)
             out.append(
                 f"| {i} | {_cell(m.component.name)} | {m.component.cas or '—'} | "
-                f"{m.component.value_pct:.2f} | {_cell(mol.name_ko)} ({_cell(mol.name)}) | "
+                f"{m.component.value_pct:.2f} | {ri_text} | {ri_status} | "
+                f"{_cell(mol.name_ko)} ({_cell(mol.name)}) | "
                 f"{_METHOD_LABEL_KO[m.method]} | {mol_lib.NOTE_LABELS_KO[mol.note]} |"
             )
         else:
             out.append(
                 f"| {i} | {_cell(m.component.name)} | {m.component.cas or '—'} | "
-                f"{m.component.value_pct:.2f} | — | 미매칭 | — |"
+                f"{m.component.value_pct:.2f} | {ri_text} | {ri_status} | — | 미매칭 | — |"
             )
     out.append("")
+
+    if a.ri_summary.get("checked"):
+        rs = a.ri_summary
+        counts = rs["counts"]
+        out += [
+            "### RI 교차 검증",
+            "",
+            f"컬럼: **{rs['column_label_ko']}** · 문헌: {rs['source']} (DOI {rs['doi']}) · "
+            f"판정 기준 ±{rs['thresholds']['verified_max']:g} 일치 / ±{rs['thresholds']['caution_max']:g} 주의 / 그 외 불일치",
+            "",
+            "| RI 판정 | 성분 수 |",
+            "| --- | ---: |",
+            f"| 일치 (±{rs['thresholds']['verified_max']:g}) | {counts['verified']} |",
+            f"| 주의 (±{rs['thresholds']['caution_max']:g}) | {counts['caution']} |",
+            f"| 불일치 | {counts['mismatch']} |",
+            f"| 문헌값 없음 | {counts['no_ref']} |",
+            "",
+            "| 성분 | 입력 RI | 문헌 RI | Δ | 판정 |",
+            "| --- | ---: | ---: | ---: | --- |",
+        ]
+        for m in a.matches:
+            check = m.ri_check
+            if not check or check.get("input_ri") is None:
+                continue
+            mol = mol_lib.get(m.molecule_id)
+            ref = check.get("ref_ri")
+            delta = check.get("ri_delta")
+            out.append(
+                f"| {_cell(mol.name_ko)} ({_cell(m.component.name)}) | {check['input_ri']:g} | "
+                f"{ref:g} | {('%+g' % delta) if delta is not None else '—'} | {check['ri_status_ko']} |"
+                if ref is not None else
+                f"| {_cell(mol.name_ko)} ({_cell(m.component.name)}) | {check['input_ri']:g} | — | — | 문헌값 없음 |"
+            )
+        out += ["", f"> **RI 경계** — {retention.BOUNDARY_KO}", ""]
 
     if a.unmatched():
         out += [
             "### 미매칭 성분 (계산에서 제외)",
             "",
-            "| 성분 | CAS | CID | 면적/농도 % | 사유 |",
-            "| --- | --- | ---: | ---: | --- |",
+            "| 성분 | CAS | CID | 면적/농도 % | RI 후보 (참고용) | 사유 |",
+            "| --- | --- | ---: | ---: | --- | --- |",
         ]
         for m in a.unmatched():
+            cands = ", ".join(
+                f"{c['name_ko']} {c['ref_ri']:g} (Δ{c['ri_delta']:+g})" for c in m.ri_candidates
+            ) or "—"
             out.append(
                 f"| {_cell(m.component.name)} | {m.component.cas or '—'} | {m.component.cid or '—'} | "
-                f"{m.component.value_pct:.2f} | {_cell(m.reason_ko)} |"
+                f"{m.component.value_pct:.2f} | {_cell(cands)} | {_cell(m.reason_ko)} |"
             )
         out.append("")
+        if a.ri_candidates():
+            out += [
+                "> RI 근접 후보는 미매칭 피크를 동정하는 대신 **확인해 볼 분자**를 RI 차이 순으로 "
+                "제시한 것입니다. 후보는 자동 채택되지 않고, 피크는 미매칭 상태로 계산에서 빠져 있습니다.",
+                "",
+            ]
 
     comp = a.composition
     out += ["## 3. 조성 재구성", ""]
@@ -1056,7 +1271,8 @@ def _markdown(a: GcmsAnalysis, title: str | None = None) -> str:
     else:
         out += ["매칭된 성분이 없어 안전 게이트를 계산하지 않았습니다.", ""]
 
-    used = ["gcms_area_pct", "gcms_match_coverage", "composition_reconstruction",
+    used = ["gcms_area_pct", "gcms_match_coverage", "gcms_ri_verification",
+            "gcms_ri_candidates", "composition_reconstruction",
             "note_balance_diagnosis", "dilution_arithmetic", "safety_gate",
             "odour_family_vector", "volatility_index", "logp_crippen", "tpsa_ertl"]
     out += [
@@ -1070,6 +1286,8 @@ def _markdown(a: GcmsAnalysis, title: str | None = None) -> str:
         f"> **GC-MS 경계** — {BOUNDARIES['gcms']}",
         "",
         f"> **재구성 경계** — {BOUNDARIES['composition']}",
+        "",
+        f"> **RI 경계** — {BOUNDARIES['ri']}",
         "",
         f"> **안전 경계** — {provenance.BOUNDARIES['safety']}",
         "",

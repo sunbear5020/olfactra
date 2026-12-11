@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from olfactra_core import (  # noqa: E402
     __version__, atlas, descriptors, docking, exporter, gcms, molecule, provenance, pyrfume,
-    recommender, structure3d, studio,
+    recommender, retention, structure3d, studio,
 )
 
 #: text used in the UI and NOTICE — kept in one place so they cannot drift apart
@@ -151,6 +151,23 @@ def build(include_svg: bool = True, include_3d: bool = True, verbose: bool = Tru
         "products": [p.as_dict() for p in studio.product_types()],
         "allergens": list(studio.EU_DECLARABLE_ALLERGENS),
         "pet_flags": studio.CHILD_PET_FLAGS,
+        "scenarios": studio.scenarios(),
+        "scenario_boundary": studio.SCENARIO_BOUNDARY_KO,
+        "accord_presets": studio.accord_presets(),
+        "retention": {
+            "source": retention.SOURCE_LABEL,
+            "doi": retention.SOURCE_DOI,
+            "columns": [{"id": c, "label_ko": retention.COLUMN_LABELS_KO[c],
+                         "detail_ko": retention.SOURCE_DETAIL_KO[c]} for c in retention.COLUMN_ORDER],
+            "thresholds": {"verified_max": retention.RI_VERIFIED_MAX,
+                           "caution_max": retention.RI_CAUTION_MAX,
+                           "candidate_window": retention.RI_CANDIDATE_WINDOW},
+            "status_labels": dict(retention.STATUS_LABELS_KO),
+            "boundary_ko": retention.BOUNDARY_KO,
+            "coverage": retention.coverage(),
+            "entries": {m: {"db5": e.db5, "wax": e.wax, "note_ko": e.note_ko}
+                        for m, e in retention.RETENTION_INDEX.items()},
+        },
         "receptors": docking.receptor_payload() if include_3d else [],
         "poses": poses,
         "gcms": {
@@ -163,6 +180,7 @@ def build(include_svg: bool = True, include_3d: bool = True, verbose: bool = Tru
             "partial_coverage_pct": gcms.PARTIAL_COVERAGE_PCT,
             "single_material_share_warn": studio.SINGLE_MATERIAL_SHARE_WARN,
             "min_materials": studio.MIN_MATERIALS,
+            "ri_columns": {k: retention.COLUMN_LABELS_KO[k] for k in retention.COLUMN_ORDER},
             "examples": [
                 {
                     "id": e["id"], "label": e.get("label", ""), "file": e["file"],
@@ -173,6 +191,7 @@ def build(include_svg: bool = True, include_3d: bool = True, verbose: bool = Tru
             ],
             "boundary": gcms.BOUNDARIES["gcms"],
             "composition_boundary": gcms.BOUNDARIES["composition"],
+            "ri_boundary": gcms.BOUNDARIES["ri"],
         },
     }
 

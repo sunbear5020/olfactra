@@ -220,7 +220,7 @@ def test_area_basis_warning_is_always_present(hinoki):
 
 def test_json_bundle_is_versioned_and_complete(hinoki):
     bundle = json.loads(hinoki.to_json())
-    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.3.0"
+    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.4.0"
     assert bundle["meta"]["kind"] == "gcms_analysis"
     assert bundle["coverage"]["components_matched"] == 15
     assert len(bundle["components"]) == 19
@@ -228,7 +228,7 @@ def test_json_bundle_is_versioned_and_complete(hinoki):
     assert bundle["composition"]["families"]
     assert bundle["safety"]["formula"]["status"] in ("ok", "caution", "over")
     assert "gcms" in bundle["boundaries"]
-    assert len(bundle["methodology"]["indicators"]) >= 19
+    assert len(bundle["methodology"]["indicators"]) >= 22
 
 
 def test_markdown_report_sections(hinoki):
@@ -238,7 +238,7 @@ def test_markdown_report_sections(hinoki):
                     "## 6. 재현"):
         assert heading in text, heading
     assert "미매칭" in text and "Elemol" in text
-    assert "schema `0.3.0`" in text
+    assert "schema `0.4.0`" in text
 
 
 def test_json_input_matches_the_csv_input():
@@ -261,3 +261,127 @@ def test_analyze_accepts_components_mapping():
                                             {"name": "Cedrol", "area_pct": 45}]}, load_pct=20)
     assert analysis.coverage["components_matched"] == 2
     assert analysis.product_type.id == "edp"
+
+
+# --------------------------------------------------------- v0.4.0 RI cross-check
+RI_CSV = """Compound,CAS,RT (min),RI (DB-5),Area %
+Linalool,78-70-6,12.4,1102,40.0
+Limonene,138-86-3,10.1,1044,20.0
+Cedrol,77-53-2,32.0,1603,20.0
+Elemol,639-99-6,28.9,1549,10.0
+Hinokitiol,499-44-5,32.4,1300,5.0
+Coumarin,91-64-5,25.1,1430,5.0
+"""
+
+WAX_RI_CSV = """Compound,CAS,RI (DB-Wax),Area %
+Linalool,78-70-6,1543,60
+Cedrol,77-53-2,2119,40
+"""
+
+DUAL_RI_CSV = """Compound,CAS,RI (DB-5),RI (DB-WAX),Area %
+Linalool,78-70-6,1099,1543,50
+Cedrol,77-53-2,1600,2119,50
+"""
+
+
+def test_ri_column_is_parsed_from_common_headers():
+    for header in ("RI (DB-5)", "RI_DB5", "Kovats", "LRI", "RI"):
+        text = f"Compound,CAS,{header},Area %\nLinalool,78-70-6,1099,100\n"
+        ds = gcms.parse_table(text)
+        assert ds.components[0].ri == pytest.approx(1099), header
+        assert ds.components[0].ri_column == "db5", header
+        assert ds.ri_column == "db5"
+
+
+def test_ri_wax_header_overrides_the_dataset_column():
+    ds = gcms.parse_table(DUAL_RI_CSV)
+    assert [c.ri for c in ds.components] == [pytest.approx(1099), pytest.approx(1600)]
+    assert {c.ri_column for c in ds.components} == {"db5"}
+    ds_wax = gcms.parse_table("Compound,RI (DB-WAX),Area %\nLinalool,1543,100\n")
+    assert ds_wax.components[0].ri_column == "wax"
+
+
+def test_bare_ri_column_follows_the_column_argument():
+    text = "Compound,RI,Area %\nLinalool,1543,100\n"
+    assert gcms.parse_table(text).components[0].ri_column == "db5"
+    assert gcms.parse_table(text, column="wax").components[0].ri_column == "wax"
+    assert gcms.analyze(text, column="wax").ri_summary["column"] == "wax"
+
+
+def test_ri_verification_and_coverage_counts():
+    analysis = gcms.analyze(RI_CSV, product_type="edp", load_pct=20)
+    cov = analysis.coverage
+    assert cov["components_with_ri"] == 6
+    # linalool +3, limonene +14.5, cedrol +2.9 → verified; hinokitiol/coumarin → no_ref
+    assert cov["ri_verified"] == 3
+    assert cov["ri_caution"] == 0
+    assert cov["ri_mismatch"] == 0
+    assert cov["ri_no_ref"] == 2          # hinokitiol and coumarin have no literature RI
+    by_id = {m.molecule_id: m.ri_check for m in analysis.matches if m.ri_check}
+    assert by_id["linalool"]["ri_delta"] == pytest.approx(3.0)
+    assert by_id["limonene"]["ri_status"] == "verified"
+    assert analysis.ri_summary["checked"] == 5
+    assert analysis.ri_summary["counts"]["verified"] == 3
+
+
+def test_ri_mismatch_is_labelled_but_the_match_is_kept():
+    text = "Compound,CAS,RI (DB-5),Area %\nLinalool,78-70-6,1300,100\n"
+    analysis = gcms.analyze(text)
+    match = analysis.matches[0]
+    assert match.molecule_id == "linalool"          # still the library match
+    assert match.ri_check["ri_status"] == "mismatch"
+    assert match.ri_check["ri_delta"] == pytest.approx(201.0)
+    assert any("50 넘게" in w for w in analysis.warnings)
+
+
+def test_unmatched_peak_gets_candidates_and_is_not_substituted():
+    plain = "Compound,CAS,Area %\nLinalool,78-70-6,60\nElemol,639-99-6,40\n"
+    with_ri = "Compound,CAS,RI (DB-5),Area %\nLinalool,78-70-6,1099,60\nElemol,639-99-6,1549,40\n"
+    a = gcms.analyze(plain)
+    b = gcms.analyze(with_ri)
+    assert a.shares == b.shares                       # RI never changes the composition
+    assert b.coverage["components_unmatched"] == 1
+    elemol = next(m for m in b.matches if not m.matched)
+    assert elemol.molecule_id is None
+    assert [c["id"] for c in elemol.ri_candidates] == ["patchoulol", "delta-cadinene"]
+    assert b.ri_summary["candidate_peaks"] == 1
+    assert b.coverage["ri_candidate_peaks"] == 1
+    assert any("RI 근접 후보" in w for w in b.warnings)
+
+
+def test_ri_candidates_only_for_unmatched_peaks():
+    text = "Compound,CAS,RI (DB-5),Area %\nLinalool,78-70-6,1160,100\n"  # +61 → mismatch, still matched
+    analysis = gcms.analyze(text)
+    assert analysis.matches[0].ri_check["ri_status"] == "mismatch"
+    assert analysis.matches[0].ri_candidates == []
+
+
+def test_wax_column_uses_polar_references():
+    db5 = gcms.analyze(WAX_RI_CSV)                     # values read as DB-5 → mismatch
+    wax = gcms.analyze(WAX_RI_CSV, column="wax")       # values read as DB-Wax → verified
+    assert db5.ri_summary["counts"]["mismatch"] == 2
+    assert wax.ri_summary["counts"]["verified"] == 2
+    assert wax.ri_summary["column_label_ko"].startswith("DB-Wax")
+
+
+def test_ri_fields_travel_in_the_json_bundle():
+    analysis = gcms.analyze(RI_CSV, product_type="edp", load_pct=20)
+    bundle = json.loads(analysis.to_json(include_methodology=False))
+    assert bundle["schema_version"] == "0.4.0"
+    assert bundle["ri_summary"]["column"] == "db5"
+    assert bundle["ri_summary"]["counts"]["no_ref"] == 2
+    comp = next(c for c in bundle["components"] if c["name"] == "Linalool")
+    assert comp["ri"] == pytest.approx(1102.0)
+    assert comp["ri_check"]["ri_status"] == "verified"
+    elemol = next(c for c in bundle["components"] if c["name"] == "Elemol")
+    assert elemol["match"]["id"] is None
+    assert elemol["ri_candidates"][0]["id"] == "patchoulol"
+    assert "ri" in bundle["boundaries"]
+
+
+def test_ri_section_in_the_markdown_report():
+    text = gcms.analyze(RI_CSV, product_type="edp", load_pct=20).markdown()
+    assert "### RI 교차 검증" in text
+    assert "Babushok" in text
+    assert "RI 후보" in text
+    assert "| 성분 | 입력 RI | 문헌 RI | Δ | 판정 |" in text

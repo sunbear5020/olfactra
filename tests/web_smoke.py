@@ -29,6 +29,7 @@ DATA_JS = (ROOT / "web" / "data.js").read_text(encoding="utf-8")
 APP_JS = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
 HINOKI = (ROOT / "examples" / "gcms_hinoki.csv").read_text(encoding="utf-8")
 LAVENDER = (ROOT / "examples" / "gcms_lavender.csv").read_text(encoding="utf-8")
+WAX = (ROOT / "examples" / "gcms_lavender_wax.csv").read_text(encoding="utf-8")
 ODD = "Compound;CAS;Area (%)\n\"1,8-Cineole\";470-82-6;12,5\nalpha-Pinene;80-56-8;50.5\nElemol;639-99-6;37\n"
 
 DOM_STUB = r"""
@@ -85,7 +86,8 @@ globalThis.FileReader = function () { this.readAsText = function () {}; };
 CHECK = r"""
 (() => {
   const O = window.OLFACTRA;
-  const out = { version: O.version, schema: O.schemaVersion, hasGcms: !!(window.OLFACTRA_DATA.gcms) };
+  const out = { version: O.version, schema: O.schemaVersion, hasGcms: !!(window.OLFACTRA_DATA.gcms),
+                hasRetention: !!(window.OLFACTRA_DATA.retention) };
 
   // ---- parse the bundled hinoki demo through the same path the UI uses
   O.loadDemoProfile('hinoki');
@@ -99,6 +101,11 @@ CHECK = r"""
     status: res.formula.status, headroom: res.diagnosis.headroom,
     loadCeiling: res.diagnosis.load_ceiling, suggestions: res.diagnosis.suggestions.length,
     warnings: res.warnings.length, unmatchedNames: res.matches.filter(m => !m.id).map(m => m.component.name),
+    riCounts: res.riSummary.counts, riChecked: res.riSummary.checked,
+    riCandidatePeaks: res.riSummary.candidate_peaks,
+    riCandidates: res.matches.filter(m => m.ri_candidates && m.ri_candidates.length)
+      .map(m => [m.component.name, m.ri_candidates.map(c => c.id)]),
+    riStatus: res.matches.filter(m => m.ri_check).map(m => [m.id, m.ri_check.ri_status, m.ri_check.ri_delta]),
   };
 
   // ---- send the reconstructed blend to STUDIO
@@ -120,7 +127,40 @@ CHECK = r"""
   const lavRes = O.gcmsAnalyze(lav.components.map(c => Object.assign(O.gcmsMatch(c), { component: c })),
     lav, 'edp', 50, 20);
   out.lavender = { matchedArea: lavRes.coverage.matchedArea, byMethod: lavRes.coverage.byMethod,
-    status: lavRes.formula.status, topNote: lavRes.composition.notes.top };
+    status: lavRes.formula.status, topNote: lavRes.composition.notes.top,
+    riCounts: lavRes.riSummary.counts };
+
+  // ---- the same lavender table read as a DB-Wax table: RI must now match the polar column
+  const waxText = __WAX__;
+  const waxDs = O.gcmsParse(waxText, 'wax');
+  const waxRes = O.gcmsAnalyze(waxDs.components.map(c => Object.assign(O.gcmsMatch(c, 'wax'), { component: c })),
+    waxDs, 'edp', 50, 20, 'wax');
+  out.wax = { column: waxRes.riSummary.column, riCounts: waxRes.riSummary.counts,
+    first: waxRes.matches.filter(m => m.ri_check).slice(0, 2).map(m => [m.id, m.ri_check.ref_ri, m.ri_check.ri_status]) };
+
+  // ---- scenario comparison for a fixed accord
+  const scen = O.evaluateScenarios([
+    { id: 'eugenol', share: 2 }, { id: 'linalool', share: 40 },
+    { id: 'cedrol', share: 28 }, { id: 'limonene', share: 30 }
+  ]);
+  out.scenarios = { count: scen.scenarios.length,
+    rows: scen.scenarios.map(s => [s.id, s.status, s.max_load_pct, s.headroom_pct, s.outside_bands.length]),
+    summary: scen.summary.summary_ko.length > 20,
+    binding: scen.summary.binding_scenario };
+
+  // ---- a preset loads into the blender
+  O.loadPreset('preset-lavender-relax');
+  out.preset = { items: O.state.studio.items.length, product: O.state.studio.product,
+    source: O.state.studio.source, load: O.state.studio.load };
+
+  // ---- RI verification thresholds around linalool (literature 1099 on DB-5)
+  out.riThresholds = [
+    O.riVerify('linalool', 1099, 'db5').ri_status,
+    O.riVerify('linalool', 1075, 'db5').ri_status,
+    O.riVerify('linalool', 1250, 'db5').ri_status,
+    O.riVerify('citral', 1240, 'db5').ri_status,
+  ];
+  out.riCandidateIds = O.riCandidates(1549, 'db5').map(c => c.id);
 
   // ---- balance diagnosis on a fixed accord (top-heavy + over-ceiling eugenol)
   const f = O.buildFormula('edp', 50, 20, [
@@ -146,7 +186,9 @@ CHECK = r"""
   // ---- the page rendered the GCMS panel content
   out.dom = { summary: document.getElementById('gcms-summary').innerHTML.length,
     table: document.querySelector('#gcms-table tbody').innerHTML.length,
-    balance: document.getElementById('studio-balance-report').innerHTML.length };
+    balance: document.getElementById('studio-balance-report').innerHTML.length,
+    scenarios: document.getElementById('studio-scenarios').innerHTML.length,
+    ri: document.getElementById('gcms-ri').innerHTML.length };
   return JSON.stringify(out);
 })()
 """
@@ -159,6 +201,7 @@ def main() -> int:
     ctx.eval(APP_JS)
     ctx.set("__ODD__", ODD)
     ctx.set("__LAVENDER__", LAVENDER)
+    ctx.set("__WAX__", WAX)
     result = json.loads(ctx.eval(CHECK))
 
     pages = {
@@ -166,9 +209,13 @@ def main() -> int:
                                volume_ml=100, load_pct=20),
         "lavender": gcms.analyze(ROOT / "examples/gcms_lavender.csv", product_type="edp",
                                  volume_ml=50, load_pct=20),
+        "wax": gcms.analyze(ROOT / "examples/gcms_lavender_wax.csv", product_type="edp",
+                            volume_ml=50, load_pct=20, column="wax"),
     }
     py_balance = studio.balance_diagnosis(
         studio.formulate("edp", 50, 20, {"eugenol": 30, "linalool": 40, "cedrol": 30}))
+    py_scen = studio.evaluate_scenarios(
+        {"eugenol": 2, "linalool": 40, "cedrol": 28, "limonene": 30})
 
     failures: list[str] = []
 
@@ -176,8 +223,9 @@ def main() -> int:
         if not condition:
             failures.append(f"{label}{(': ' + detail) if detail else ''}")
 
-    check("version 0.3.0", result["version"] == "0.3.0" and result["schema"] == "0.3.0",
+    check("version 0.4.0", result["version"] == "0.4.0" and result["schema"] == "0.4.0",
           f"{result['version']}/{result['schema']}")
+    check("retention table shipped", result["hasRetention"] is True)
 
     h = result["hinoki"]
     ph = pages["hinoki"]
@@ -202,6 +250,17 @@ def main() -> int:
           f"{h['headroom']} vs {ph.diagnosis['headroom_pct']}")
     check("load ceiling", abs(h["loadCeiling"] - ph.diagnosis["load_ceiling_pct"]) <= 0.11,
           f"{h['loadCeiling']} vs {ph.diagnosis['load_ceiling_pct']}")
+    check("ri counts par with python", h["riCounts"] == ph.ri_summary["counts"],
+          f"{h['riCounts']} vs {ph.ri_summary['counts']}")
+    check("ri checked count", h["riChecked"] == ph.ri_summary["checked"],
+          f"{h['riChecked']} vs {ph.ri_summary['checked']}")
+    py_cand = {m.component.name: [c["id"] for c in m.ri_candidates] for m in ph.ri_candidates()}
+    check("ri candidate peaks", {k: v for k, v in h["riCandidates"]} == py_cand,
+          f"{h['riCandidates']} vs {py_cand}")
+    py_status = {m.molecule_id: (m.ri_check["ri_status"], m.ri_check["ri_delta"])
+                 for m in ph.matches if m.ri_check}
+    check("ri statuses", {x[0]: (x[1], x[2]) for x in h["riStatus"]} == py_status,
+          f"{h['riStatus']} vs {py_status}")
 
     s = result["toStudio"]
     check("to studio switches tab", s["tab"] == "studio")
@@ -223,6 +282,48 @@ def main() -> int:
     check("lavender cas matching", lav["byMethod"].get("cas") == pl.coverage["by_method"].get("cas"),
           str(lav["byMethod"]))
     check("lavender status", lav["status"] == pl.formula.status)
+    check("lavender ri", lav["riCounts"] == pl.ri_summary["counts"],
+          f"{lav['riCounts']} vs {pl.ri_summary['counts']}")
+
+    wax = result["wax"]
+    pw = pages["wax"]
+    check("wax column", wax["column"] == "wax", wax["column"])
+    check("wax ri counts", wax["riCounts"] == pw.ri_summary["counts"],
+          f"{wax['riCounts']} vs {pw.ri_summary['counts']}")
+    py_wax_first = [(m.molecule_id, m.ri_check["ref_ri"], m.ri_check["ri_status"])
+                    for m in pw.matches if m.ri_check][:2]
+    check("wax refs", [tuple(x) for x in wax["first"]] == py_wax_first,
+          f"{wax['first']} vs {py_wax_first}")
+
+    check("scenario count", result["scenarios"]["count"] == len(py_scen["scenarios"]),
+          str(result["scenarios"]["count"]))
+    py_rows = {s["id"]: (s["status"], s["max_load_pct"], s["headroom_pct"], len(s["outside_bands"]))
+               for s in py_scen["scenarios"]}
+    for row in result["scenarios"]["rows"]:
+        sid, status, max_load, headroom, outside = row
+        check(f"scenario {sid} status", status == py_rows[sid][0], f"{status} vs {py_rows[sid][0]}")
+        check(f"scenario {sid} max load", abs(max_load - py_rows[sid][1]) <= 0.11,
+              f"{max_load} vs {py_rows[sid][1]}")
+        check(f"scenario {sid} headroom", abs(headroom - py_rows[sid][2]) <= 0.2,
+              f"{headroom} vs {py_rows[sid][2]}")
+        check(f"scenario {sid} outside bands", outside == py_rows[sid][3],
+              f"{outside} vs {py_rows[sid][3]}")
+    check("scenario summary", result["scenarios"]["summary"] is True)
+    check("scenario binding", result["scenarios"]["binding"] == py_scen["summary"]["binding_scenario"],
+          result["scenarios"]["binding"])
+
+    preset = result["preset"]
+    py_preset = next(p for p in studio.accord_presets() if p["id"] == "preset-lavender-relax")
+    check("preset items", preset["items"] == len(py_preset["materials"]), str(preset["items"]))
+    check("preset product", preset["product"] == py_preset["product_hint"], preset["product"])
+    check("preset load", preset["load"] == py_preset["load_pct"], str(preset["load"]))
+
+    check("ri thresholds", result["riThresholds"] == ["verified", "caution", "mismatch", "no_ref"],
+          str(result["riThresholds"]))
+    from olfactra_core import retention
+    check("ri candidates par with python",
+          result["riCandidateIds"] == [c["id"] for c in retention.candidates(1549, "db5")],
+          str(result["riCandidateIds"]))
 
     b = result["balance"]
     check("balance note", abs(b["note"]["top"] - py_balance["note_share_pct"]["top"]) <= 0.2,
@@ -247,6 +348,8 @@ def main() -> int:
     check("summary rendered", d["summary"] > 50, str(d["summary"]))
     check("table rendered", d["table"] > 200, str(d["table"]))
     check("balance rendered", d["balance"] > 50, str(d["balance"]))
+    check("scenarios rendered", d["scenarios"] > 50, str(d["scenarios"]))
+    check("ri panel rendered", d["ri"] > 50, str(d["ri"]))
 
     print(json.dumps(result, ensure_ascii=False, indent=1)[:4000])
     if failures:

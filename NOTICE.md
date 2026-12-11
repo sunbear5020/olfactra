@@ -4,7 +4,10 @@
 **FEI · HEL Lab, Gyeongsang National University**, released under the MIT License.
 `Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University`.
 
-**Version 0.3.0** — JSON schema `0.3.0`. This release adds the GC-MS composition
+**Version 0.4.0** — JSON schema `0.4.0`. This release adds a literature
+retention-index (RI) cross-check with candidate molecules for unidentified GC-MS
+peaks, and a three-scenario (skin leave-on · ambient diffusing · forest scent
+card) evaluation of one concentrate.
 reader (section 3-quinquies), the note-balance diagnosis with recomputed
 suggestions, and extends the provenance registry to 19 indicators.
 
@@ -20,6 +23,7 @@ OLFACTRA was built from **public** chemistry, botany and history sources only:
 | Odour perception data | **Pyrfume Data** (MIT) extract of Keller & Vosshall 2016, Dravnieks 1985 and Mainland et al. 2015, matched by PubChem CID | no re-typed or estimated values; materials without a measurement are marked as unmeasured |
 | Odour description | public odour descriptions and published essential-oil composition literature | no commercial fragrance-oil GC-MS reports, no branded formula cards |
 | GC-MS input (0.3.0) | **the user's own** chromatogram composition table (CSV/TSV/JSON), matched to the public molecule library | no vendor GC-MS report, retention-index library or NIST spectrum is bundled or redistributed; no commercial identification software is called |
+| Retention-index reference (0.4.0) | **published average RI values** from Babushok, Linstrom & Zenkevich (2011), *J. Phys. Chem. Ref. Data* 40, 043101 (NIST, public reference data), for the 43 library molecules | only the per-compound averages (DB-5/HP-5 5 % phenyl and DB-Wax/PEG column classes) are stored, with the DOI; no proprietary library, no retention-time table, no vendor database is reproduced |
 | History (ATLAS) | public-domain ancient texts, museum/herbarium records, open-access papers | no modern translation text reproduced beyond short factual reference |
 | Formulation logic | own implementation of dilution arithmetic and note balance | no IFF/IFRA/Givaudan/Firmenich proprietary formula or software |
 | Structures (web) | SVG drawn from the public SMILES, generated locally | no vendor images, logos, or screenshots |
@@ -183,7 +187,6 @@ along the note axis. Vapour pressure is reported here as a limitation, not as a
 number.
 
 ## 3-quinquies. GC-MS composition reading (0.3.0) — what the numbers are
-
 A composition table is read as the user wrote it, and the report keeps three
 things apart:
 
@@ -211,15 +214,46 @@ things apart:
    not a claim about the real product.
 
 The bundled demo tables (`examples/gcms_hinoki.csv`, `examples/gcms_lavender.csv`,
-`examples/gcms_lavender.json`) are **illustrative compositions** assembled from
-typical published ranges to exercise the file format. They are not measurements
-of any particular sample, and each file says so in its header.
+`examples/gcms_lavender.json`, `examples/gcms_lavender_wax.csv`) are
+**illustrative compositions** assembled from typical published ranges to exercise
+the file format. They are not measurements of any particular sample, and each file
+says so in its header — including the RI columns, which carry published averages
+rounded to integers for format testing.
+
+## 3-sexies. Retention indices (0.4.0) — support, not identity
+
+The RI reference table holds, per library molecule, the **average retention index**
+reported by Babushok, Linstrom & Zenkevich (2011) on two column classes:
+5 % phenyl methyl-silicone (DB-5, HP-5, SE-54) and polyethylene glycol (DB-Wax,
+HP-Innowax, CP-Wax 52 CB). Six of the 43 molecules have no entry in that
+compilation (α-santalol, citral — a geranial/neral mixture —, coumarin, hinokitiol,
+methyl anthranilate, muscone) and are left as *문헌값 없음* / `no_ref` rather than
+estimated.
+
+What the cross-check does and does not mean:
+
+- `ri_delta = RI_input − RI_literature` on the chosen column class. `|Δ| ≤ 20` is
+  *verified*, `21–50` *caution*, `> 50` *mismatch*, and no literature value is
+  *no_ref*. The thresholds are screening bands, not statistical tests: published
+  RI scatter between laboratories is roughly ±10–30 units (the source's own 90 %
+  ranges span about that much).
+- **An RI is not an identification.** Column, film thickness, temperature
+  programme, carrier gas and flow all shift it, and isomers can share an RI on one
+  column while separating on another. A mismatch is printed next to the library
+  match; OLFACTRA never swaps in a different molecule because of it.
+- **Candidates for unidentified peaks are a to-do list, not a result.** Molecules
+  whose literature RI lies within ±30 are listed (max 3, nearest first) and the
+  peak stays unmatched, excluded from the reconstruction. RI alone cannot separate
+  isomers or co-eluting peaks, and a compound absent from the reference table can
+  never appear as a candidate.
+- No RI is measured in this lab. The table is a published compilation and is
+  improved only by replacing values with better-sourced ones (see section 5).
 
 ## 4. Attribution and citation
 
 If you use OLFACTRA in research, teaching or a product, please cite:
 
-> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.3.0)*.
+> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.4.0)*.
 > Gyeongsang National University. https://github.com/sunbear5020/olfactra (MIT)
 
 The bundled odour-perception data must be cited through its own sources as well
