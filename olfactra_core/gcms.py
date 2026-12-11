@@ -1182,7 +1182,7 @@ def _markdown(a: GcmsAnalysis, title: str | None = None) -> str:
         ]
         for m in a.unmatched():
             cands = ", ".join(
-                f"{c['name_ko']} {c['ref_ri']:g} (Δ{c['ri_delta']:+g})" for c in m.ri_candidates
+                f"{c['name_ko']} {c['ref_ri']:g} (Δ{c['ri_delta']:+.1f})" for c in m.ri_candidates
             ) or "—"
             out.append(
                 f"| {_cell(m.component.name)} | {m.component.cas or '—'} | {m.component.cid or '—'} | "

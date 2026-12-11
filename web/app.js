@@ -1901,8 +1901,8 @@
           : (rows.some(function (r) { return r.status === "caution"; }) ? "caution" : "ok"),
         status_line_ko: statusLine,
         summary_ko: "같은 조성으로 상한을 지키며 넣을 수 있는 부향률은 " + binding.label_ko +
-          "에서 가장 낮고 (" + fmt(binding.max_load_pct) + "%), " + loosest.label_ko +
-          "에서 가장 높습니다(" + fmt(loosest.max_load_pct) + "%). 기본 조건 판정: " + statusLine + "."
+          "에서 가장 낮고 (" + fmt(binding.max_load_pct, 1) + "%), " + loosest.label_ko +
+          "에서 가장 높습니다(" + fmt(loosest.max_load_pct, 1) + "%). 기본 조건 판정: " + statusLine + "."
       },
       boundary_ko: D.scenario_boundary || ""
     };
@@ -1923,7 +1923,7 @@
         '<td class="num">' + fmt(s.load_pct) + "%</td>" +
         '<td><span class="status-pill ' + s.status + '">' + esc(s.status_ko) + "</span></td>" +
         '<td class="num">' + fmt(s.headroom_pct, 1) + "%</td>" +
-        '<td class="num"><b>' + fmt(s.max_load_pct) + "%</b>" +
+        '<td class="num"><b>' + fmt(s.max_load_pct, 1) + "%</b>" +
           (s.recommended_range_safe ? "" : '<br><span class="mono" style="color:var(--warn)">권장 상한 초과</span>') + "</td>" +
         "<td>" + outside + "</td></tr>";
     }).join("");
@@ -2225,7 +2225,7 @@
   function riBadge(check) {
     if (!check || check.input_ri == null) return "—";
     var cls = "ri-pill " + check.ri_status;
-    var delta = (check.ri_delta == null) ? "" : "Δ" + (check.ri_delta > 0 ? "+" : "") + fmt(check.ri_delta, 1);
+    var delta = (check.ri_delta == null) ? "" : "Δ" + (check.ri_delta > 0 ? "+" : "") + Number(check.ri_delta).toFixed(1);
     return '<span class="' + cls + '" title="' + esc(check.column_label_ko || "") + '">' +
       esc(check.ri_status_ko) + (delta ? " " + esc(delta) : "") + "</span>";
   }
@@ -2516,7 +2516,7 @@
         }
         var riCellHtml = riCell;
         if (m.ri_check) riCellHtml += "<br>" + riBadge(m.ri_check);
-        else if (c.ri != null && !m.id) riCellHtml += '<br><span class="ri-pill candidate">후보 ' + m.ri_candidates.length + "</span>";
+        else if (c.ri != null && !m.id && m.ri_candidates && m.ri_candidates.length) riCellHtml += '<br><span class="ri-pill candidate">후보 ' + m.ri_candidates.length + "</span>";
         else if (c.ri != null) riCellHtml += '<br><span class="ri-pill no_ref">문헌값 없음</span>';
         return "<tr><td><b>" + esc(c.name) + "</b>" + (c.rt != null ? '<br><span class="mono" style="color:var(--muted)">RT ' + fmt(c.rt, 2) + "</span>" : "") + "</td>" +
           "<td>" + esc(c.cas || "—") + '</td><td class="num">' + fmt(c.value, 2) + "</td>" +
@@ -2534,7 +2534,7 @@
       unmatched.innerHTML = um.length
         ? "<h4>미매칭 성분 (계산에서 제외)</h4><ul class=\"unmatched-list\">" + um.map(function (m) {
             var cands = (m.ri_candidates || []).map(function (c) {
-              return esc(c.name_ko) + " " + fmt(c.ref_ri, 0) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + fmt(c.ri_delta, 1) + ")";
+              return esc(c.name_ko) + " " + fmt(c.ref_ri, 0) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + Number(c.ri_delta).toFixed(1) + ")";
             });
             return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(m.reason || "") +
               (cands.length ? '<div class="ri-cand"><span class="ri-pill candidate">RI 후보</span> ' + cands.join(" · ") + "</div>" : "") + "</li>";
@@ -2650,7 +2650,7 @@
       var riText = "—", riStat = "—";
       if (m.ri_check) {
         riText = fmt(m.ri_check.input_ri, 1) + " / " + (m.ri_check.ref_ri == null ? "—" : fmt(m.ri_check.ref_ri, 1));
-        riStat = m.ri_check.ri_status_ko + (m.ri_check.ri_delta == null ? "" : " (Δ" + (m.ri_check.ri_delta > 0 ? "+" : "") + fmt(m.ri_check.ri_delta, 1) + ")");
+        riStat = m.ri_check.ri_status_ko + (m.ri_check.ri_delta == null ? "" : " (Δ" + (m.ri_check.ri_delta > 0 ? "+" : "") + Number(m.ri_check.ri_delta).toFixed(1) + ")");
       } else if (m.component.ri != null) {
         riText = fmt(m.component.ri, 1) + " / —";
       }
@@ -2676,7 +2676,7 @@
       out.push("### 미매칭 성분 (계산에서 제외)", "", "| 성분 | CAS | 면적/농도 % | RI 후보 (참고용) | 사유 |", "| --- | --- | ---: | --- | --- |");
       um.forEach(function (m) {
         var cands = (m.ri_candidates || []).map(function (c) {
-          return c.name_ko + " " + fmt(c.ref_ri, 1) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + fmt(c.ri_delta, 1) + ")";
+          return c.name_ko + " " + fmt(c.ref_ri, 1) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + Number(c.ri_delta).toFixed(1) + ")";
         }).join(", ") || "—";
         out.push("| " + m.component.name + " | " + (m.component.cas || "—") + " | " + fmt(m.component.value, 2) + " | " + cands + " | " + (m.reason || "") + " |");
       });
