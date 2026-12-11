@@ -2517,6 +2517,7 @@
         var riCellHtml = riCell;
         if (m.ri_check) riCellHtml += "<br>" + riBadge(m.ri_check);
         else if (c.ri != null && !m.id && m.ri_candidates && m.ri_candidates.length) riCellHtml += '<br><span class="ri-pill candidate">후보 ' + m.ri_candidates.length + "</span>";
+        else if (c.ri != null && !m.id) riCellHtml += '<br><span class="ri-pill no_ref">후보 없음</span>';
         else if (c.ri != null) riCellHtml += '<br><span class="ri-pill no_ref">문헌값 없음</span>';
         return "<tr><td><b>" + esc(c.name) + "</b>" + (c.rt != null ? '<br><span class="mono" style="color:var(--muted)">RT ' + fmt(c.rt, 2) + "</span>" : "") + "</td>" +
           "<td>" + esc(c.cas || "—") + '</td><td class="num">' + fmt(c.value, 2) + "</td>" +
