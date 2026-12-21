@@ -2497,7 +2497,7 @@
         '<div class="vd-box"><h5>' + T("원료 비중 Δ (%p)", "Material share Δ (pp)") + '</h5><table>' +
           '<tr><td colspan="3" class="vd-empty">' + T("전체 변동 ", "Total variation ") + fmt(d.materials.share_l1_pct, 1) + "%p</td></tr>" + matRows + "</table></div>" +
         '<div class="vd-box"><h5>' + T("노트 피라미드 Δ", "Note pyramid Δ") + '</h5><table>' + noteRows + "</table></div>" +
-        '<div class="vd-box"><h5>' + T("3노선 안전 여유 Δ (headroom · 최대 부향률)", "Three-route safety Δ (headroom · max load)") + '</h5><table>' + scenRows + "</table></div>" +
+        '<div class="vd-box wide"><h5>' + T("3노선 안전 여유 Δ (headroom · 최대 부향률)", "Three-route safety Δ (headroom · max load)") + '</h5><table>' + scenRows + "</table></div>" +
         '<div class="vd-box"><h5>' + T("물성 Δ (질량 가중 평균)", "Property Δ (mass-weighted)") + '</h5><table>' + propRows + "</table></div>" +
       "</div>" +
       '<ul class="vd-list">' + lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";

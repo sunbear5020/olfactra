@@ -591,7 +591,7 @@ def main() -> int:
           str(html.count("data-en=")))
     check("language toggle in html", 'class="lang-opt' in html and 'data-lang="en"' in html)
     check("version card in html", 'id="studio-versions-card"' in html and 'id="version-diff"' in html)
-    check("asset cache bumped", "app.js?v=22" in html and "styles.css?v=17" in html and "data.js?v=11" in html)
+    check("asset cache bumped", "app.js?v=23" in html and "styles.css?v=18" in html and "data.js?v=11" in html)
 
     print(json.dumps(result, ensure_ascii=False, indent=1)[:4000])
     if failures:
