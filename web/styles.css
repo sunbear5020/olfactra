@@ -598,3 +598,5 @@ input[type="range"]{width:100%;accent-color:var(--accent-bright);margin:2px 0}
   .lang-toggle{margin-left:auto}
   .header-inner{gap:10px;flex-wrap:wrap;height:auto;padding:8px 0}
 }
+.vd-box{overflow-x:auto}
+.vd-box td{white-space:nowrap}

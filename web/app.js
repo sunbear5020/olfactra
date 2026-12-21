@@ -2453,12 +2453,15 @@
     var d = diffSnapshots(before, after);
     var lines = isEn() ? d.summary_en : d.summary_ko;
 
-    var matRows = d.materials.changes.map(function (c) {
+    var matRows = d.materials.changes.slice(0, 10).map(function (c) {
       var kind = c.change === "added" ? T("추가", "added") : (c.change === "removed" ? T("삭제", "removed") : "");
       return "<tr><td>" + esc(T(c.name_ko, c.name)) + (kind ? ' <span class="v-tag">' + esc(kind) + "</span>" : "") +
         '</td><td class="num">' + fmt(c.before, 1) + " → " + fmt(c.after, 1) +
         '</td><td class="num ' + deltaClass(c.delta) + '">' + signed(c.delta, 1, "%p") + "</td></tr>";
     }).join("") || '<tr><td colspan="3" class="vd-empty">' + T("원료 비중 변화 없음", "No material share change") + "</td></tr>";
+    if (d.materials.changes.length > 10) {
+      matRows += '<tr><td colspan="3" class="vd-empty">' + T("그 외 " + (d.materials.changes.length - 10) + "종 (요약 목록 참조)", "+ " + (d.materials.changes.length - 10) + " more material(s) — see the summary list") + "</td></tr>";
+    }
 
     var noteRows = ["top", "middle", "base"].map(function (k) {
       return "<tr><td>" + esc(noteLabel(k)) + '</td><td class="num">' + fmt(d.notes.before[k], 1) + " → " +
