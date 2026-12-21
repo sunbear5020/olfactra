@@ -89,6 +89,17 @@
     version: "A version diff is arithmetic between two snapshots recomputed with the same dilution model. The safety verdict, headroom and max load come from a heuristic working ceiling, the note bands are a heuristic, and mean MW / LogP / TPSA are derived descriptors. A history is a record of changes, not evidence that a later version is better or safer, and it is not an IFRA certificate, stability log or regulatory record.",
     scenario: "The three routes apply the same dilution model to the same composition with different exposure routes only. Verdicts, ceilings and max load all come from the heuristic safety gate and note working bands; they are not IFRA certification, a regulatory judgement or a cosmetics safety assessment. A composition that passes on a 1% scent card is not thereby safe at 20% on skin."
   };
+  var PRODUCT_CAUTIONS_EN = {
+    reed_diffuser: ["Flammable liquid — keep away from flames and direct sunlight", "May stain wood or furniture surfaces"],
+    room_spray: ["Ethanol is flammable — do not use near smoking or open flames", "At high water content terpenes may turn cloudy or separate"],
+    linen_mist: ["Oils stain and go rancid — no carrier oils", "Do not spray directly on pillows for sensitive skin"],
+    eau_de_cologne: [],
+    edt: [],
+    edp: ["High concentration — a 24 h patch test on the inner arm is recommended"],
+    body_oil: ["Oil can go rancid — keep in the dark, use within 6 months", "May stain fabrics"],
+    solid_perfume: ["Burn risk when melting wax", "Pre-crush and dissolve solid materials first"],
+    scent_card: ["Do not touch the liquid on a scent strip to your skin", "Keep sealed and away from direct sunlight; never reuse a strip", "Sniff briefly, not for long periods (olfactory fatigue)"]
+  };
   function isEn() { return state.lang === "en"; }
   function T(ko, en) { return isEn() ? en : ko; }
   function noteLabel(id) { return isEn() ? (NOTE_EN[id] || id) : (NOTE_LABEL[id] || id); }
@@ -374,7 +385,7 @@
       r.ratio = r.cap ? r.finished / r.cap : 0;
       if (r.ratio > 1) { r.status = "over"; worstOver = true; }
       else if (r.ratio >= 0.6) { r.status = "caution"; anyCaution = true; }
-      if (D.allergens.indexOf(r.m.id) >= 0 && r.finished >= 0.001) allergens.push(r.m.name_ko);
+      if (D.allergens.indexOf(r.m.id) >= 0 && r.finished >= 0.001) allergens.push(molName(r.m));
     });
 
     var warnings = [];
@@ -404,7 +415,7 @@
 
     var finishedLoad = total ? fragMass / total * 100 : 0;
     if (finishedLoad > load * 1.02) warnings.push(T("캐리어 밀도가 낮아 향의 질량 비율(w/w)이 부피 기준(w/v)보다 높습니다 — 라벨에는 w/w를 쓰세요.", "Because the carrier density is lower, the mass share (w/w) is higher than the volume basis (w/v) — quote w/w on the label."));
-    (pt.cautions || []).forEach(function (c) { warnings.push(c); });
+    (isEn() ? (PRODUCT_CAUTIONS_EN[pt.id] || []) : (pt.cautions || [])).forEach(function (c) { warnings.push(c); });
 
     rows.sort(function (a, b) { return (NOTE_ORDER[a.m.note] - NOTE_ORDER[b.m.note]) || (b.share - a.share); });
 
@@ -478,11 +489,15 @@
     };
     var summary = [];
     if (pa.status !== pb.status) {
-      summary.push("안전 판정이 다릅니다 — " + labelA + " '" + statusKo(pa.status) + "', " + labelB + " '" + statusKo(pb.status) + "'.");
+      summary.push(T("안전 판정이 다릅니다 — " + labelA + " '" + statusKo(pa.status) + "', " + labelB + " '" + statusKo(pb.status) + "'.",
+        "Safety verdicts differ — " + labelA + " '" + statusKo(pa.status) + "', " + labelB + " '" + statusKo(pb.status) + "'."));
     }
     if (Math.abs(d.headroom_pct) >= 5) {
-      summary.push("상한 여유분은 " + labelB + josa(labelB, "이", "가") + " " + fmt(pb.headroom_pct, 1) + "%, " + labelA + josa(labelA, "이", "가") + " " + fmt(pa.headroom_pct, 1) +
-        "% — " + (d.headroom_pct < 0 ? labelB : labelA) + " 쪽이 상한에 더 가깝습니다 (" + fmt(Math.abs(d.headroom_pct), 1) + "%p 차이).");
+      var tighter = d.headroom_pct < 0 ? labelB : labelA;
+      summary.push(T("상한 여유분은 " + labelB + josa(labelB, "이", "가") + " " + fmt(pb.headroom_pct, 1) + "%, " + labelA + josa(labelA, "이", "가") + " " + fmt(pa.headroom_pct, 1) +
+        "% — " + tighter + " 쪽이 상한에 더 가깝습니다 (" + fmt(Math.abs(d.headroom_pct), 1) + "%p 차이).",
+        "Ceiling headroom is " + fmt(pb.headroom_pct, 1) + "% for " + labelB + " and " + fmt(pa.headroom_pct, 1) + "% for " + labelA +
+        " — " + tighter + " sits closer to its ceiling (" + fmt(Math.abs(d.headroom_pct), 1) + " pp apart)."));
     }
     var dom = "top", domv = 0;
     NOTES.forEach(function (n) {
@@ -490,30 +505,38 @@
       if (Math.abs(v) > Math.abs(domv)) { dom = n.id; domv = v; }
     });
     if (Math.abs(domv) >= 3) {
-      summary.push(NOTE_LABEL[dom] + " 노트가 " + (domv > 0 ? "+" : "") + fmt(domv, 1) + "%p (" +
-        labelA + " " + fmt(pa.note_share_pct[dom], 0) + "% → " + labelB + " " + fmt(pb.note_share_pct[dom], 0) + "%).");
+      summary.push(T(noteLabel(dom) + " 노트가 " + (domv > 0 ? "+" : "") + fmt(domv, 1) + "%p (" +
+        labelA + " " + fmt(pa.note_share_pct[dom], 0) + "% → " + labelB + " " + fmt(pb.note_share_pct[dom], 0) + "%).",
+        noteLabel(dom) + " note " + (domv > 0 ? "+" : "") + fmt(domv, 1) + " pp (" +
+        labelA + " " + fmt(pa.note_share_pct[dom], 0) + "% → " + labelB + " " + fmt(pb.note_share_pct[dom], 0) + "%)."));
     }
     if (Math.abs(d.mean_mw) >= 5) {
-      summary.push("평균 분자량은 " + fmt(pa.mean_mw, 1) + " → " + fmt(pb.mean_mw, 1) + " g/mol (" +
-        (d.mean_mw > 0 ? "+" : "") + fmt(d.mean_mw, 1) + ") — " + (d.mean_mw > 0 ? "무거운" : "가벼운") + " 쪽으로 이동.");
+      summary.push(T("평균 분자량은 " + fmt(pa.mean_mw, 1) + " → " + fmt(pb.mean_mw, 1) + " g/mol (" +
+        (d.mean_mw > 0 ? "+" : "") + fmt(d.mean_mw, 1) + ") — " + (d.mean_mw > 0 ? "무거운" : "가벼운") + " 쪽으로 이동.",
+        "Mean molecular weight " + fmt(pa.mean_mw, 1) + " → " + fmt(pb.mean_mw, 1) + " g/mol (" +
+        (d.mean_mw > 0 ? "+" : "") + fmt(d.mean_mw, 1) + ") — moving " + (d.mean_mw > 0 ? "heavier" : "lighter") + "."));
     }
     if (Math.abs(d.mean_logp) >= 0.2) {
-      summary.push("평균 계산 LogP " + fmt(pa.mean_logp, 2) + " → " + fmt(pb.mean_logp, 2) + " (" +
-        (d.mean_logp > 0 ? "+" : "") + fmt(d.mean_logp, 2) + ") — " + (d.mean_logp > 0 ? "더 소수성" : "더 극성") + "인 조성.");
+      summary.push(T("평균 계산 LogP " + fmt(pa.mean_logp, 2) + " → " + fmt(pb.mean_logp, 2) + " (" +
+        (d.mean_logp > 0 ? "+" : "") + fmt(d.mean_logp, 2) + ") — " + (d.mean_logp > 0 ? "더 소수성" : "더 극성") + "인 조성.",
+        "Mean calculated LogP " + fmt(pa.mean_logp, 2) + " → " + fmt(pb.mean_logp, 2) + " (" +
+        (d.mean_logp > 0 ? "+" : "") + fmt(d.mean_logp, 2) + ") — a more " + (d.mean_logp > 0 ? "hydrophobic" : "polar") + " composition."));
     }
     if (Math.abs(d.mean_tpsa) >= 1.0) {
-      summary.push("평균 TPSA " + fmt(pa.mean_tpsa, 1) + " → " + fmt(pb.mean_tpsa, 1) + " Å² (" +
-        (d.mean_tpsa > 0 ? "+" : "") + fmt(d.mean_tpsa, 1) + ").");
+      summary.push(T("평균 TPSA " + fmt(pa.mean_tpsa, 1) + " → " + fmt(pb.mean_tpsa, 1) + " Å² (" +
+        (d.mean_tpsa > 0 ? "+" : "") + fmt(d.mean_tpsa, 1) + ").",
+        "Mean TPSA " + fmt(pa.mean_tpsa, 1) + " → " + fmt(pb.mean_tpsa, 1) + " Å² (" +
+        (d.mean_tpsa > 0 ? "+" : "") + fmt(d.mean_tpsa, 1) + ")."));
     }
     var added = pb.allergens.filter(function (x) { return pa.allergens.indexOf(x) < 0; });
     var removed = pa.allergens.filter(function (x) { return pb.allergens.indexOf(x) < 0; });
     if (added.length || removed.length) {
       var bits = [];
-      if (added.length) bits.push(labelB + "에 새로 표시 대상: " + added.join(", "));
-      if (removed.length) bits.push(labelA + "에만 있던 표시 대상: " + removed.join(", "));
-      summary.push("알레르겐 표시 — " + bits.join("; ") + ".");
+      if (added.length) bits.push(T(labelB + "에 새로 표시 대상: " + added.join(", "), "Newly declarable in " + labelB + ": " + added.join(", ")));
+      if (removed.length) bits.push(T(labelA + "에만 있던 표시 대상: " + removed.join(", "), "Only in " + labelA + " before: " + removed.join(", ")));
+      summary.push(T("알레르겐 표시 — " + bits.join("; ") + ".", "Allergen labelling — " + bits.join("; ") + "."));
     }
-    if (!summary.length) summary.push("두 배합의 노트 구조·물성·안전 여유분이 거의 같습니다.");
+    if (!summary.length) summary.push(T("두 배합의 노트 구조·물성·안전 여유분이 거의 같습니다.", "The two blends are nearly identical in note structure, properties and safety headroom."));
     return { a: { label: labelA, formula: fa, profile: pa }, b: { label: labelB, formula: fb, profile: pb }, deltas: d, summary: summary };
   }
 
@@ -678,7 +701,7 @@
   function notePyramidHtml(balance) {
     return '<div class="note-pyramid">' + NOTES.map(function (n) {
       var v = (balance[n.id] || 0) * 100;
-      return '<div class="note-row" data-note="' + n.id + '"><span>' + esc(n.label) + "</span>" +
+      return '<div class="note-row" data-note="' + n.id + '"><span>' + esc(noteLabel(n.id)) + "</span>" +
         '<div class="bar"><i style="width:' + v.toFixed(1) + '%"></i></div><em>' + Math.round(v) + "%</em></div>";
     }).join("") + "</div>";
   }
@@ -1169,7 +1192,7 @@
       return '<option value="' + esc(a.id) + '">' + esc(a.name_ko) + " · " + esc(a.name_en) + "</option>";
     }).join("");
     prodSel.innerHTML = D.products.map(function (p) {
-      return '<option value="' + esc(p.id) + '">' + esc(p.name_ko) + "</option>";
+      return '<option value="' + esc(p.id) + '">' + esc(prodName(p)) + "</option>";
     }).join("");
     if (!ACCORD[state.compare.accord]) {
       state.compare.accord = (D.accords[1] || D.accords[0]).id;
@@ -1257,8 +1280,8 @@
     var bSide = compareFormulaB();
     var b = bSide.formula;
     if (!b) { tbody.innerHTML = '<tr><td colspan="5" class="placeholder">비교 배합 B를 만들 수 없습니다.</td></tr>'; return; }
-    var labelA = "A · " + (state.studio.source || a.pt.name_ko);
-    var labelB = "B · " + bSide.accord.name_ko;
+    var labelA = "A · " + (state.studio.source || prodName(a.pt));
+    var labelB = "B · " + T(bSide.accord.name_ko, bSide.accord.name_en);
     var cmp = compareFormulas(a, b, labelA, labelB);
     state.compare.last = cmp;
 
@@ -1267,9 +1290,9 @@
       return '<p class="cmp-line">' + esc(line) + "</p>";
     }).join("");
     byId("compare-notes").innerHTML =
-      '<div class="cmp-head">' + esc(labelA) + " · " + esc(a.pt.name_ko) + " " + fmt(a.vol) + " mL, 부향률 " + fmt(a.load) + "%</div>" +
+      '<div class="cmp-head">' + esc(labelA) + " · " + esc(prodName(a.pt)) + " " + fmt(a.vol) + " mL, " + T("부향률 ", "load ") + fmt(a.load) + "%</div>" +
       notePyramidHtml(a.balance) +
-      '<div class="cmp-head">' + esc(labelB) + " · " + esc(b.pt.name_ko) + " " + fmt(b.vol) + " mL, 부향률 " + fmt(b.load) + "%</div>" +
+      '<div class="cmp-head">' + esc(labelB) + " · " + esc(prodName(b.pt)) + " " + fmt(b.vol) + " mL, " + T("부향률 ", "load ") + fmt(b.load) + "%</div>" +
       notePyramidHtml(b.balance);
     var bd = byId("compare-boundary");
     if (bd) {
@@ -2536,7 +2559,7 @@
         '<div><span class="v-badge">v' + esc(v.version) + "</span></div>" +
         '<div class="v-meta"><b>' + esc(v.memo || hist.memo || hist.name) + "</b>" + tags +
           "<br>" + esc(fmtStamp(v.created_at)) + " · " + esc(pt ? prodName(pt) : v.product_type) + " " + fmt(v.volume_ml) +
-          " mL · " + T("부향률 ", "load ") + fmt(v.load_pct) + "% · " + T("원료 ", "") + Object.keys(v.materials || {}).length + T("종", "") + "</div>" +
+          " mL · " + T("부향률 ", "load ") + fmt(v.load_pct) + "% · " + T("원료 " + Object.keys(v.materials || {}).length + "종", Object.keys(v.materials || {}).length + " materials") + "</div>" +
         '<div class="v-meta"><span class="status-pill ' + esc(v.status) + '">' + esc(statusKo(v.status)) + "</span><br>" +
           T("상한 여유 ", "headroom ") + "<b>" + fmt(v.headroom_pct, 1) + "%</b> · " + T("최대 부향률 ", "max load ") +
           "<b>" + fmt(v.max_load_pct, 1) + "%</b></div>" +
@@ -2572,7 +2595,7 @@
     if (action === "restore") {
       restoreVersion(hist.id, version);
       VERSIONS.accordId = hist.id;
-      VERSIONS.diff = { accordId: hist.id, version: version };
+      VERSIONS.diff = version > 1 ? { accordId: hist.id, version: version } : null;
       renderSavedAccords();
       renderVersions();
       var card = byId("studio-versions-card");
