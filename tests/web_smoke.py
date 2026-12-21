@@ -78,7 +78,12 @@ globalThis.scrollTo = function () {};
 globalThis.open = function () {};
 globalThis.URL = { createObjectURL() { return 'blob:x'; }, revokeObjectURL() {} };
 globalThis.Blob = function (parts, options) { this.parts = parts; this.options = options; };
-globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
+const __STORE = {};
+globalThis.__resetStorage = function () { Object.keys(__STORE).forEach(function (k) { delete __STORE[k]; }); };
+globalThis.localStorage = {
+  getItem(k) { return Object.prototype.hasOwnProperty.call(__STORE, k) ? __STORE[k] : null; },
+  setItem(k, v) { __STORE[k] = String(v); }, removeItem(k) { delete __STORE[k]; }
+};
 globalThis.location = { hash: '', href: 'https://example.test/' };
 globalThis.history = { replaceState() {} };
 globalThis.requestAnimationFrame = function (fn) { try { fn(); } catch (e) {} return 1; };
@@ -210,6 +215,100 @@ CHECK = r"""
     balance: document.getElementById('studio-balance-report').innerHTML.length,
     scenarios: document.getElementById('studio-scenarios').innerHTML.length,
     ri: document.getElementById('gcms-ri').innerHTML.length };
+  // ---- v0.5.0: expanded literature RI table (10 forest constituents)
+  out.riExpansion = {
+    camphene: O.riVerify('camphene', 950, 'db5').ri_status,
+    campheneWax: O.riVerify('camphene', 1069, 'wax').ri_status,
+    borneol: O.riVerify('borneol', 1166, 'db5').ri_status,
+    terpinolene: O.riVerify('terpinolene', 1087, 'db5').ri_status,
+    gammaTerpinene: O.riVerify('gamma-terpinene', 1060, 'db5').ri_status,
+    alphaCadinol: O.riVerify('alpha-cadinol', 1652, 'db5').ri_status,
+    alphaMuurolol: O.riVerify('alpha-muurolol', 1643, 'db5').ri_status,
+    refs: ['camphene', '3-carene', 'terpinolene', 'gamma-terpinene', 'alpha-thujene', 'borneol',
+           'alpha-cadinol', 'alpha-muurolol', 'alpha-phellandrene', 'beta-phellandrene'].map(function (id) {
+      const e = window.OLFACTRA_DATA.retention.entries[id];
+      return [id, e ? e.db5 : null, e ? e.wax : null];
+    })
+  };
+  out.expandedMatches = res.matches.filter(function (m) {
+    return ['gamma-terpinene', 'alpha-cadinol', 'alpha-muurolol'].indexOf(m.id) >= 0;
+  }).map(function (m) { return [m.id, m.ri_check ? m.ri_check.ri_status : null]; });
+
+  // ---- v0.5.0: accord version history (v1, v2, diff, restore, duplicate, delete, bundle)
+  const V1 = [{ id: 'alpha-pinene', share: 30 }, { id: 'limonene', share: 20 },
+              { id: 'linalool', share: 30 }, { id: 'cedrol', share: 20 }];
+  const V2 = [{ id: 'alpha-pinene', share: 20 }, { id: 'limonene', share: 10 },
+              { id: 'linalool', share: 35 }, { id: 'cedrol', share: 25 }, { id: 'borneol', share: 10 }];
+  O.state.studio.product = 'edp'; O.state.studio.volume = 50; O.state.studio.load = 20;
+  O.state.studio.items = V1.map(x => ({ id: x.id, share: x.share }));
+  document.getElementById('studio-accord-name').value = '숲 테스트';
+  document.getElementById('studio-accord-memo').value = '초안';
+  document.getElementById('studio-accord-tags').value = '편백, 시험';
+  const snap1 = O.saveNamedAccord();
+  O.state.studio.items = V2.map(x => ({ id: x.id, share: x.share }));
+  document.getElementById('studio-accord-name').value = '숲 테스트';
+  document.getElementById('studio-accord-memo').value = '보르네올 추가';
+  const snap2 = O.saveNamedAccord();
+  let hist = O.loadHistories();
+  out.versionHistory = {
+    accords: hist.length, name: hist[0].name, memo: hist[0].memo, tags: hist[0].tags,
+    versions: hist[0].versions.length, v2memo: hist[0].versions[1].memo,
+    snap1: { status: snap1.status, headroom: snap1.headroom_pct, maxLoad: snap1.max_load_pct,
+             notes: snap1.note_share_pct, props: snap1.properties,
+             scenarios: snap1.scenarios.map(s => [s.id, s.status, s.headroom_pct, s.max_load_pct]) },
+    snap2: { status: snap2.status, headroom: snap2.headroom_pct, maxLoad: snap2.max_load_pct,
+             notes: snap2.note_share_pct, props: snap2.properties,
+             scenarios: snap2.scenarios.map(s => [s.id, s.status, s.headroom_pct, s.max_load_pct]) },
+    domList: document.getElementById('version-list').innerHTML.length,
+    domDiff: document.getElementById('version-diff').innerHTML.length
+  };
+  const dd = O.diffSnapshots(hist[0].versions[0], hist[0].versions[1]);
+  out.versionDiff = {
+    labels: dd.labels, changed: dd.changed,
+    materials: dd.materials.changes.map(c => [c.id, c.change, c.delta]),
+    added: dd.materials.added,
+    notesDelta: dd.notes.delta_pp,
+    scenarios: dd.scenarios.map(s => [s.id, s.headroom_delta_pp, s.max_load_delta, s.status_after]),
+    safety: dd.safety, maxLoadDelta: dd.max_load_pct.delta, props: dd.properties,
+    summaryLen: dd.summary_ko.length
+  };
+  const histId = hist[0].id;
+  const restored = O.restoreVersion(histId, 1);
+  out.restored = { version: restored.version, items: O.state.studio.items.map(i => [i.id, i.share]),
+                   product: O.state.studio.product, load: O.state.studio.load };
+  O.onVersionAction('duplicate', 2, histId);
+  hist = O.loadHistories();
+  out.duplicated = { accords: hist.length, names: hist.map(h => h.name), versions: hist[0].versions.length };
+  const dupId = hist[0].id;
+  O.onVersionAction('delete', 1, dupId);
+  hist = O.loadHistories();
+  out.afterDeleteDup = { accords: hist.length };
+  O.onVersionAction('delete', 1, histId);
+  hist = O.loadHistories();
+  out.afterDeleteV1 = { versions: hist[0].versions.length, newV1Status: hist[0].versions[0].status,
+                        newV1HasBorneol: !!hist[0].versions[0].materials.borneol };
+  const bundle = O.exportHistoryBundle();
+  globalThis.__resetStorage();
+  const imp1 = O.importHistoryBundle(bundle);
+  const imp2 = O.importHistoryBundle(bundle);
+  const hAfter = O.loadHistories();
+  out.bundle = { kind: bundle.kind, schema: bundle.schema_version, accordsInBundle: bundle.accords.length,
+                 imported: imp1, again: imp2, accordsAfter: hAfter.length,
+                 versionsAfter: hAfter[0] ? hAfter[0].versions.length : 0 };
+
+  // ---- v0.5.0: KR ↔ EN language toggle
+  O.setLang('en');
+  out.en = { lang: O.state.lang, htmlLang: document.documentElement.lang,
+             summary: document.getElementById('studio-summary').innerHTML.slice(0, 500),
+             versions: document.getElementById('version-list').innerHTML.slice(0, 700),
+             gcmsSummary: document.getElementById('gcms-summary').innerHTML.slice(0, 500),
+             riStatusEn: O.riVerify('linalool', 1099, 'db5').ri_status_en,
+             boundary: document.getElementById('version-boundary').textContent.slice(0, 80) };
+  O.setLang('ko');
+  out.ko = { lang: O.state.lang, htmlLang: document.documentElement.lang,
+             summary: document.getElementById('studio-summary').innerHTML.slice(0, 300),
+             versions: document.getElementById('version-list').innerHTML.includes('복원') };
+
   return JSON.stringify(out);
 })()
 """
@@ -246,7 +345,7 @@ def main() -> int:
         if not condition:
             failures.append(f"{label}{(': ' + detail) if detail else ''}")
 
-    check("version 0.4.0", result["version"] == "0.4.0" and result["schema"] == "0.4.0",
+    check("version 0.5.0", result["version"] == "0.5.0" and result["schema"] == "0.5.0",
           f"{result['version']}/{result['schema']}")
     check("retention table shipped", result["hasRetention"] is True)
     cs = result["columnSwitch"]
@@ -379,6 +478,120 @@ def main() -> int:
     check("balance rendered", d["balance"] > 50, str(d["balance"]))
     check("scenarios rendered", d["scenarios"] > 50, str(d["scenarios"]))
     check("ri panel rendered", d["ri"] > 50, str(d["ri"]))
+
+    # ------------------------------------------------ v0.5.0 assertions
+    from olfactra_core import versions as versions_mod
+    from olfactra_core import molecule as mol_lib
+
+    exp = result["riExpansion"]
+    for key in ("camphene", "campheneWax", "borneol", "terpinolene", "gammaTerpinene",
+                "alphaCadinol", "alphaMuurolol"):
+        check(f"ri expansion {key}", exp[key] == "verified", str(exp[key]))
+    expected_refs = {
+        "camphene": (950.3, 1068.5), "3-carene": (1011.3, 1146.8), "terpinolene": (1086.9, 1282.4),
+        "gamma-terpinene": (1059.7, 1245.0), "alpha-thujene": (927.8, 1026.6), "borneol": (1166.2, 1699.6),
+        "alpha-cadinol": (1651.9, 2227.3), "alpha-muurolol": (1642.9, 2183.1),
+        "alpha-phellandrene": (1004.1, 1167.7), "beta-phellandrene": (1030.0, 1209.3),
+    }
+    for row in exp["refs"]:
+        check(f"ri ref {row[0]}", (row[1], row[2]) == expected_refs[row[0]], str(row))
+    check("expanded constituents matched", result["expandedMatches"] ==
+          [["gamma-terpinene", "verified"], ["alpha-cadinol", "verified"], ["alpha-muurolol", "verified"]],
+          str(result["expandedMatches"]))
+    check("library now 53 molecules", len(mol_lib.MOLECULES) == 53)
+
+    vh = result["versionHistory"]
+    check("one accord saved with two versions", vh["accords"] == 1 and vh["versions"] == 2, str(vh["versions"]))
+    check("accord keeps memo and tags", vh["memo"] == "보르네올 추가" and vh["tags"] == ["편백", "시험"],
+          str((vh["memo"], vh["tags"])))
+    check("version list rendered", vh["domList"] > 200, str(vh["domList"]))
+    check("version diff card rendered", vh["domDiff"] > 200, str(vh["domDiff"]))
+
+    acc_v1 = {"alpha-pinene": 30, "limonene": 20, "linalool": 30, "cedrol": 20}
+    acc_v2 = {"alpha-pinene": 20, "limonene": 10, "linalool": 35, "cedrol": 25, "borneol": 10}
+    py_s1 = versions_mod.make_snapshot(acc_v1, "edp", 50, 20, version=1)
+    py_s2 = versions_mod.make_snapshot(acc_v2, "edp", 50, 20, version=2)
+    for key in ("headroom", "maxLoad"):
+        pykey = "headroom_pct" if key == "headroom" else "max_load_pct"
+        check(f"snapshot v1 {key}", abs(vh["snap1"][key] - py_s1[pykey]) <= 0.11, f"{vh['snap1'][key]} vs {py_s1[pykey]}")
+        check(f"snapshot v2 {key}", abs(vh["snap2"][key] - py_s2[pykey]) <= 0.11, f"{vh['snap2'][key]} vs {py_s2[pykey]}")
+    check("snapshot v1 status", vh["snap1"]["status"] == py_s1["status"], vh["snap1"]["status"])
+    check("snapshot v2 status", vh["snap2"]["status"] == py_s2["status"], vh["snap2"]["status"])
+    for note in ("top", "middle", "base"):
+        check(f"snapshot v1 note {note}", abs(vh["snap1"]["notes"][note] - py_s1["note_share_pct"][note]) <= 0.15,
+              f"{vh['snap1']['notes'][note]} vs {py_s1['note_share_pct'][note]}")
+        check(f"snapshot v2 note {note}", abs(vh["snap2"]["notes"][note] - py_s2["note_share_pct"][note]) <= 0.15,
+              f"{vh['snap2']['notes'][note]} vs {py_s2['note_share_pct'][note]}")
+    for key in ("mean_mw", "mean_logp", "mean_tpsa"):
+        check(f"snapshot v2 {key}", abs(vh["snap2"]["props"][key] - py_s2["properties"][key]) <= 0.02,
+              f"{vh['snap2']['props'][key]} vs {py_s2['properties'][key]}")
+    for i, srow in enumerate(vh["snap1"]["scenarios"]):
+        prow = py_s1["scenarios"][i]
+        check(f"snapshot v1 scenario {prow['id']} status", srow[1] == prow["status"], str(srow))
+        check(f"snapshot v1 scenario {prow['id']} headroom", abs(srow[2] - prow["headroom_pct"]) <= 0.2, str(srow))
+        check(f"snapshot v1 scenario {prow['id']} max load", abs(srow[3] - prow["max_load_pct"]) <= 0.11, str(srow))
+
+    py_d = versions_mod.diff_snapshots(py_s1, py_s2)
+    vd = result["versionDiff"]
+    check("diff labels", vd["labels"] == {"a": "v1", "b": "v2"}, str(vd["labels"]))
+    check("diff changed", vd["changed"] is True)
+    mat = {m[0]: (m[1], m[2]) for m in vd["materials"]}
+    check("diff material limonene", mat.get("limonene") == ("changed", -10.0), str(mat.get("limonene")))
+    check("diff material borneol added", mat.get("borneol") == ("added", 10.0) and vd["added"] == ["borneol"], str(mat.get("borneol")))
+    py_mat = {c["id"]: (c["change"], c["delta"]) for c in py_d["materials"]["changes"]}
+    check("diff materials par with python", mat == py_mat, f"{mat} vs {py_mat}")
+    for note in ("top", "middle", "base"):
+        check(f"diff note {note}", abs(vd["notesDelta"][note] - py_d["notes"]["delta_pp"][note]) <= 0.02,
+              f"{vd['notesDelta'][note]} vs {py_d['notes']['delta_pp'][note]}")
+    check("diff safety headroom delta", abs(vd["safety"]["headroom_delta_pp"] - py_d["safety"]["headroom_delta_pp"]) <= 0.11,
+          f"{vd['safety']['headroom_delta_pp']} vs {py_d['safety']['headroom_delta_pp']}")
+    check("diff max load delta", abs(vd["maxLoadDelta"] - py_d["max_load_pct"]["delta"]) <= 0.11,
+          f"{vd['maxLoadDelta']} vs {py_d['max_load_pct']['delta']}")
+    for i, srow in enumerate(vd["scenarios"]):
+        prow = py_d["scenarios"][i]
+        check(f"diff scenario {prow['id']} headroom delta", abs(srow[1] - prow["headroom_delta_pp"]) <= 0.11,
+              f"{srow[1]} vs {prow['headroom_delta_pp']}")
+        check(f"diff scenario {prow['id']} max load delta", abs(srow[2] - prow["max_load_delta"]) <= 0.11,
+              f"{srow[2]} vs {prow['max_load_delta']}")
+        check(f"diff scenario {prow['id']} status", srow[3] == prow["status_after"], str(srow))
+    for key in ("mean_mw", "mean_logp", "mean_tpsa"):
+        check(f"diff property {key}", abs(vd["props"][key]["delta"] - py_d["properties"][key]["delta"]) <= 0.03,
+              f"{vd['props'][key]['delta']} vs {py_d['properties'][key]['delta']}")
+    check("diff summary present", vd["summaryLen"] >= 1)
+
+    rs = result["restored"]
+    check("restore returns v1 items", rs["version"] == 1 and len(rs["items"]) == 4, str(rs))
+    check("restore returns product/load", rs["product"] == "edp" and rs["load"] == 20, str(rs))
+    dup = result["duplicated"]
+    check("duplicate creates new accord", dup["accords"] == 2 and dup["versions"] == 1 and "복사본" in dup["names"][0],
+          str(dup))
+    check("delete duplicate accord", result["afterDeleteDup"]["accords"] == 1, str(result["afterDeleteDup"]))
+    av = result["afterDeleteV1"]
+    check("delete v1 renumbers v2 to v1", av["versions"] == 1 and av["newV1HasBorneol"] is True, str(av))
+
+    bd = result["bundle"]
+    check("bundle metadata", bd["kind"] == "olfactra-accord-history" and bd["schema"] == "0.5.0", str(bd))
+    check("bundle import restores accord", bd["imported"]["accords"] == 1 and bd["accordsAfter"] == 1 and bd["versionsAfter"] == 1,
+          str(bd))
+    check("bundle import is idempotent", bd["again"] == {"accords": 0, "versions": 0}, str(bd["again"]))
+
+    en = result["en"]
+    check("EN lang set", en["lang"] == "en" and en["htmlLang"] == "en", str(en["lang"]))
+    check("EN studio summary", "Total volume" in en["summary"] and "총 용량" not in en["summary"], en["summary"][:120])
+    check("EN version actions", ("Restore" in en["versions"] or "Compare" in en["versions"]), en["versions"][:200])
+    check("EN gcms summary", "Components" in en["gcmsSummary"], en["gcmsSummary"][:200])
+    check("EN RI label", en["riStatusEn"] == "Verified", en["riStatusEn"])
+    check("EN version boundary", "version diff is arithmetic" in en["boundary"], en["boundary"])
+    ko = result["ko"]
+    check("KO restored", ko["lang"] == "ko" and ko["htmlLang"] == "ko" and "총 용량" in ko["summary"], ko["summary"][:120])
+    check("KO version actions", ko["versions"] is True)
+
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    check("i18n attributes in html", html.count("data-en=") >= 90 and "data-en-placeholder=" in html and "data-en-aria-label=" in html,
+          str(html.count("data-en=")))
+    check("language toggle in html", 'class="lang-opt' in html and 'data-lang="en"' in html)
+    check("version card in html", 'id="studio-versions-card"' in html and 'id="version-diff"' in html)
+    check("asset cache bumped", "app.js?v=20" in html and "styles.css?v=16" in html and "data.js?v=11" in html)
 
     print(json.dumps(result, ensure_ascii=False, indent=1)[:4000])
     if failures:

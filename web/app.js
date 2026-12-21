@@ -33,6 +33,7 @@
 
   var state = {
     tab: "id",
+    lang: "ko",
     id: { mood: null, season: null, space: null, style: null },
     studio: { product: "reed_diffuser", volume: 100, load: null, items: [], source: "", scenario: null },
     compare: { accord: null, product: null, volume: 50, load: null },
@@ -69,6 +70,69 @@
   }
   function byId(id) { return document.getElementById(id); }
   function on(el, ev, fn) { if (el) el.addEventListener(ev, fn); }
+
+  /* ------------------------------------------------------------ i18n (v0.5) */
+  var LANG_KEY = "olfactra.lang";
+  var NOTE_EN = { top: "Top", middle: "Middle", base: "Base" };
+  var STATUS_EN = { ok: "OK", caution: "Caution", over: "Over ceiling" };
+  var STATUS_SHORT_EN = { ok: "OK", caution: "Caution", over: "Over" };
+  var RI_STATUS_EN = { verified: "Verified", caution: "Caution", mismatch: "Mismatch", no_ref: "No reference" };
+  var FAM_EN = { citrus: "Citrus", green: "Green", floral: "Floral", fruity: "Fruity", sweet: "Sweet",
+    spicy: "Spicy", woody: "Woody", resinous: "Resinous", earthy: "Earthy", camphor: "Camphor",
+    musky: "Musky", smoky: "Smoky", powdery: "Powdery" };
+  var BOUNDARY_EN = {
+    science: "OLFACTRA proposes candidate blends from public molecule and odour data. It does not predict how a finished mixture smells and does not replace sensory evaluation, GC-MS analysis or stability testing.",
+    safety: "Working ceilings are conservative working limits assembled from public cosmetic/fragrance guidance. They are not IFRA certificates or a regulatory opinion; a separate cosmetics safety assessment is required before any sale or distribution.",
+    model: "Heuristic indicators (odour-family weights, harmony, volatility, schematic docking) are ranking aids, not measurements. Where no measured value exists it is left as 'not measured' rather than filled with an estimate.",
+    clean_room: "All inputs are public data (SMILES, PubChem, Pyrfume, public-domain literature). No commercial formulas, captive materials or proprietary SDKs are used. MIT license.",
+    compare: "Property means are mass-weighted over the fragrance concentrate. LogP and TPSA are estimates calculated from structure; the note shares and safety headroom inherit the boundary of each indicator.",
+    version: "A version diff is arithmetic between two snapshots recomputed with the same dilution model. The safety verdict, headroom and max load come from a heuristic working ceiling, the note bands are a heuristic, and mean MW / LogP / TPSA are derived descriptors. A history is a record of changes, not evidence that a later version is better or safer, and it is not an IFRA certificate, stability log or regulatory record.",
+    scenario: "The three routes apply the same dilution model to the same composition with different exposure routes only. Verdicts, ceilings and max load all come from the heuristic safety gate and note working bands; they are not IFRA certification, a regulatory judgement or a cosmetics safety assessment. A composition that passes on a 1% scent card is not thereby safe at 20% on skin."
+  };
+  function isEn() { return state.lang === "en"; }
+  function T(ko, en) { return isEn() ? en : ko; }
+  function noteLabel(id) { return isEn() ? (NOTE_EN[id] || id) : (NOTE_LABEL[id] || id); }
+  function famLabel(id) { return isEn() ? (FAM_EN[id] || id) : (FAM_LABEL[id] || id); }
+  function molName(m) { return isEn() ? m.name : m.name_ko; }
+  function prodName(p) { return isEn() ? p.name_en : p.name_ko; }
+  function boundaryText(key, ko) { return isEn() ? (BOUNDARY_EN[key] || ko) : ko; }
+
+  function applyStaticLanguage() {
+    document.documentElement.lang = state.lang;
+    $$("[data-en]").forEach(function (el) {
+      if (el.getAttribute("data-ko") == null) el.setAttribute("data-ko", el.innerHTML);
+      el.innerHTML = isEn() ? el.getAttribute("data-en") : el.getAttribute("data-ko");
+    });
+    $$("[data-en-placeholder]").forEach(function (el) {
+      if (el.getAttribute("data-ko-placeholder") == null) el.setAttribute("data-ko-placeholder", el.getAttribute("placeholder") || "");
+      el.setAttribute("placeholder", isEn() ? el.getAttribute("data-en-placeholder") : el.getAttribute("data-ko-placeholder"));
+    });
+    $$("[data-en-aria-label]").forEach(function (el) {
+      if (el.getAttribute("data-ko-aria-label") == null) el.setAttribute("data-ko-aria-label", el.getAttribute("aria-label") || "");
+      el.setAttribute("aria-label", isEn() ? el.getAttribute("data-en-aria-label") : el.getAttribute("data-ko-aria-label"));
+    });
+    $$(".lang-opt").forEach(function (b) {
+      var on = b.getAttribute("data-lang") === state.lang;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function renderAll() {
+    renderIdControls(); renderIdResults();
+    renderStudioProducts(); renderPresets(); renderSavedAccords();
+    renderStudio(); renderCompareControls(); renderVersions();
+    renderGcmsControls(); gcmsRender();
+    renderMethod(); renderAtlasCats(); renderAtlasGrid(); renderAtlasTimeline();
+    renderLegend(); renderMoleculeDetail(); drawMoleculeViews();
+  }
+
+  function setLang(lang, opts) {
+    state.lang = (lang === "en") ? "en" : "ko";
+    try { localStorage.setItem(LANG_KEY, state.lang); } catch (e) { /* private mode */ }
+    applyStaticLanguage();
+    if (!(opts && opts.initial)) renderAll();
+  }
 
   function download(filename, text, mime) {
     var blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
@@ -314,26 +378,32 @@
     });
 
     var warnings = [];
-    if (load > pt.load_max) warnings.push("부향률 " + fmt(load) + "%가 " + pt.name_ko + " 권장 상한(" + fmt(pt.load_max) + "%)을 넘습니다 — 향이 뭉개지고 자극 위험이 커집니다.");
-    if (load < pt.load_min) warnings.push("부향률 " + fmt(load) + "%는 " + pt.name_ko + " 권장 하한(" + fmt(pt.load_min) + "%)보다 낮습니다 — 잔향이 거의 없습니다.");
-    if (capScale !== 1) warnings.push("노출 경로 보정: " + pt.name_ko + josa(pt.name_ko, "은", "는") + " 피부 도포 제품이 아니라 공간 확산·분무 제형이므로 상한을 ×" + fmt(capScale) + "로 완화해 판정했습니다. 환기·영유아·반려동물 주의는 완화되지 않습니다.");
+    if (load > pt.load_max) warnings.push(T("부향률 " + fmt(load) + "%가 " + pt.name_ko + " 권장 상한(" + fmt(pt.load_max) + "%)을 넘습니다 — 향이 뭉개지고 자극 위험이 커집니다.",
+      "Load " + fmt(load) + "% exceeds the recommended ceiling for " + pt.name_en + " (" + fmt(pt.load_max) + "%) — the scent flattens and irritation risk rises."));
+    if (load < pt.load_min) warnings.push(T("부향률 " + fmt(load) + "%는 " + pt.name_ko + " 권장 하한(" + fmt(pt.load_min) + "%)보다 낮습니다 — 잔향이 거의 없습니다.",
+      "Load " + fmt(load) + "% is below the recommended floor for " + pt.name_en + " (" + fmt(pt.load_min) + "%) — almost no lasting scent."));
+    if (capScale !== 1) warnings.push(T("노출 경로 보정: " + pt.name_ko + josa(pt.name_ko, "은", "는") + " 피부 도포 제품이 아니라 공간 확산·분무 제형이므로 상한을 ×" + fmt(capScale) + "로 완화해 판정했습니다. 환기·영유아·반려동물 주의는 완화되지 않습니다.",
+      "Exposure-route factor: " + pt.name_en + " is an ambient / spray format rather than a leave-on skin product, so the ceiling was multiplied by ×" + fmt(capScale) + ". Ventilation, infant and pet cautions are not relaxed."));
     rows.forEach(function (r) {
-      if (r.status === "over") warnings.push(r.m.name_ko + ": 완성품 " + fmt(r.finished, 3) + "% (적용 상한 " + fmt(r.cap) + "% = 피부 기준 " + fmt(r.capBase) + "% × " + fmt(capScale) + ") — " + fmt(r.ratio, 1) + "배 초과. 배합비를 줄이거나 부향률을 낮추세요.");
-      else if (r.status === "caution") warnings.push(r.m.name_ko + ": 완성품 " + fmt(r.finished, 3) + "% — 적용 상한의 " + Math.round(r.ratio * 100) + "%. (" + r.m.cap_basis + ")");
+      if (r.status === "over") warnings.push(T(r.m.name_ko + ": 완성품 " + fmt(r.finished, 3) + "% (적용 상한 " + fmt(r.cap) + "% = 피부 기준 " + fmt(r.capBase) + "% × " + fmt(capScale) + ") — " + fmt(r.ratio, 1) + "배 초과. 배합비를 줄이거나 부향률을 낮추세요.",
+        r.m.name + ": " + fmt(r.finished, 3) + "% of finished product (effective cap " + fmt(r.cap) + "% = skin basis " + fmt(r.capBase) + "% × " + fmt(capScale) + ") — " + fmt(r.ratio, 1) + "× the ceiling. Reduce its share or lower the load."));
+      else if (r.status === "caution") warnings.push(T(r.m.name_ko + ": 완성품 " + fmt(r.finished, 3) + "% — 적용 상한의 " + Math.round(r.ratio * 100) + "%. (" + r.m.cap_basis + ")",
+        r.m.name + ": " + fmt(r.finished, 3) + "% of finished product — " + Math.round(r.ratio * 100) + "% of the effective cap. (" + r.m.cap_basis + ")"));
     });
-    var petFlags = [];
-    rows.forEach(function (r) { if (D.pet_flags[r.m.id]) petFlags.push(D.pet_flags[r.m.id]); });
-    if (petFlags.length) warnings.push("영유아·반려동물 주의 성분: " + petFlags.join("; "));
+    var petRows = rows.filter(function (r) { return D.pet_flags[r.m.id]; });
+    if (petRows.length) warnings.push(T("영유아·반려동물 주의 성분: " + petRows.map(function (r) { return D.pet_flags[r.m.id]; }).join("; "),
+      "Caution around infants and pets: " + petRows.map(function (r) { return r.m.name; }).join(", ") + "."));
 
     var alcohol = pt.carriers.reduce(function (s2, c) { return s2 + (/에탄올/.test(c.name) ? c.ratio : 0); }, 0);
-    if (alcohol > 0.3) warnings.push("에탄올 비율이 높습니다 — 인화성 액체이므로 화기·정전기·직사광선을 피하세요.");
+    if (alcohol > 0.3) warnings.push(T("에탄올 비율이 높습니다 — 인화성 액체이므로 화기·정전기·직사광선을 피하세요.", "High ethanol share — flammable liquid; keep away from flames, static and direct sunlight."));
     var water = pt.carriers.reduce(function (s2, c) { return s2 + (/수/.test(c.name) ? c.ratio : 0); }, 0);
-    if (water >= 0.5 && load >= 3) warnings.push("물 비율이 높습니다 — 테르펜이 뿌옇게 분리될 수 있어 사용 전 흔들어 쓰는 제형으로 설계하세요.");
+    if (water >= 0.5 && load >= 3) warnings.push(T("물 비율이 높습니다 — 테르펜이 뿌옇게 분리될 수 있어 사용 전 흔들어 쓰는 제형으로 설계하세요.", "High water share — terpenes may turn cloudy or separate; design it as a shake-before-use format."));
     var solids = rows.filter(function (r) { return r.m.state !== "liquid"; });
-    if (solids.length) warnings.push("고체 원료(" + solids.map(function (r) { return r.m.name_ko; }).join(", ") + ")는 부피 대신 무게로 달아 에탄올이나 오일에 먼저 녹인 뒤 섞으세요. 시간이 지나면 결정이 석출될 수 있습니다.");
+    if (solids.length) warnings.push(T("고체 원료(" + solids.map(function (r) { return r.m.name_ko; }).join(", ") + ")는 부피 대신 무게로 달아 에탄올이나 오일에 먼저 녹인 뒤 섞으세요. 시간이 지나면 결정이 석출될 수 있습니다.",
+      "Weigh solid materials (" + solids.map(function (r) { return r.m.name; }).join(", ") + ") instead of measuring volume, dissolve them in ethanol or oil first, then mix. Crystals may precipitate over time."));
 
     var finishedLoad = total ? fragMass / total * 100 : 0;
-    if (finishedLoad > load * 1.02) warnings.push("캐리어 밀도가 낮아 향의 질량 비율(w/w)이 부피 기준(w/v)보다 높습니다 — 라벨에는 w/w를 쓰세요.");
+    if (finishedLoad > load * 1.02) warnings.push(T("캐리어 밀도가 낮아 향의 질량 비율(w/w)이 부피 기준(w/v)보다 높습니다 — 라벨에는 w/w를 쓰세요.", "Because the carrier density is lower, the mass share (w/w) is higher than the volume basis (w/v) — quote w/w on the label."));
     (pt.cautions || []).forEach(function (c) { warnings.push(c); });
 
     rows.sort(function (a, b) { return (NOTE_ORDER[a.m.note] - NOTE_ORDER[b.m.note]) || (b.share - a.share); });
@@ -393,7 +463,8 @@
     };
   }
 
-  function statusKo(s) { return s === "ok" ? "적합" : (s === "caution" ? "주의" : "상한 초과"); }
+  function statusKo(s) { return s === "ok" ? T("적합", "OK") : (s === "caution" ? T("주의", "Caution") : T("상한 초과", "Over ceiling")); }
+  function statusShort(s) { return isEn() ? (STATUS_SHORT_EN[s] || s) : (s === "ok" ? "ok" : (s === "caution" ? "주의" : "초과")); }
 
   function compareFormulas(fa, fb, labelA, labelB) {
     var pa = propProfile(fa), pb = propProfile(fb);
@@ -453,23 +524,24 @@
         '</td><td class="num">' + (delta || "") + "</td><td>" + esc(evidence || "") + "</td></tr>");
     }
     var pa = cmp.a.profile, pb = cmp.b.profile, d = cmp.deltas;
+    var heur = T("휴리스틱", "heuristic");
     NOTES.forEach(function (n) {
       var dv = rounded(pb.note_share_pct[n.id] - pa.note_share_pct[n.id]);
-      add(n.label + " 노트 %", fmt(pa.note_share_pct[n.id], 1), fmt(pb.note_share_pct[n.id], 1),
-        (dv > 0 ? "+" : "") + fmt(dv, 1), "휴리스틱");
+      add(noteLabel(n.id) + T(" 노트 %", " note %"), fmt(pa.note_share_pct[n.id], 1), fmt(pb.note_share_pct[n.id], 1),
+        (dv > 0 ? "+" : "") + fmt(dv, 1), heur);
     });
-    add("원료 수", pa.materials, pb.materials, "", "—");
-    add("평균 분자량 (g/mol)", fmt(pa.mean_mw, 2), fmt(pb.mean_mw, 2), (d.mean_mw > 0 ? "+" : "") + fmt(d.mean_mw, 2), "측정(PubChem)");
-    add("평균 LogP", fmt(pa.mean_logp, 2), fmt(pb.mean_logp, 2), (d.mean_logp > 0 ? "+" : "") + fmt(d.mean_logp, 2), "유도(Crippen)");
-    add("평균 TPSA (Å²)", fmt(pa.mean_tpsa, 1), fmt(pb.mean_tpsa, 1), (d.mean_tpsa > 0 ? "+" : "") + fmt(d.mean_tpsa, 1), "유도(Ertl)");
-    add("완성품 부향률 (% w/w)", fmt(pa.finished_load_pct_ww, 2), fmt(pb.finished_load_pct_ww, 2),
-      (d.finished_load_pct_ww > 0 ? "+" : "") + fmt(d.finished_load_pct_ww, 2), "유도(계량)");
-    add("최대 상한 사용률", pct(pa.max_cap_ratio * 100), pct(pb.max_cap_ratio * 100),
-      (d.max_cap_ratio > 0 ? "+" : "") + fmt(d.max_cap_ratio * 100, 0) + "%p", "휴리스틱");
-    add("남은 여유분", fmt(pa.headroom_pct, 1) + "%", fmt(pb.headroom_pct, 1) + "%",
-      (d.headroom_pct > 0 ? "+" : "") + fmt(d.headroom_pct, 1) + "%p", "휴리스틱");
-    add("판정", statusKo(pa.status), statusKo(pb.status), "", "휴리스틱");
-    add("표시 대상 알레르겐", pa.allergens.join(", ") || "—", pb.allergens.join(", ") || "—", "", "측정(EU 목록)");
+    add(T("원료 수", "Materials"), pa.materials, pb.materials, "", "—");
+    add(T("평균 분자량 (g/mol)", "Mean MW (g/mol)"), fmt(pa.mean_mw, 2), fmt(pb.mean_mw, 2), (d.mean_mw > 0 ? "+" : "") + fmt(d.mean_mw, 2), T("측정(PubChem)", "measured (PubChem)"));
+    add(T("평균 LogP", "Mean LogP"), fmt(pa.mean_logp, 2), fmt(pb.mean_logp, 2), (d.mean_logp > 0 ? "+" : "") + fmt(d.mean_logp, 2), T("유도(Crippen)", "derived (Crippen)"));
+    add(T("평균 TPSA (Å²)", "Mean TPSA (Å²)"), fmt(pa.mean_tpsa, 1), fmt(pb.mean_tpsa, 1), (d.mean_tpsa > 0 ? "+" : "") + fmt(d.mean_tpsa, 1), T("유도(Ertl)", "derived (Ertl)"));
+    add(T("완성품 부향률 (% w/w)", "Finished load (% w/w)"), fmt(pa.finished_load_pct_ww, 2), fmt(pb.finished_load_pct_ww, 2),
+      (d.finished_load_pct_ww > 0 ? "+" : "") + fmt(d.finished_load_pct_ww, 2), T("유도(계량)", "derived (arithmetic)"));
+    add(T("최대 상한 사용률", "Max ceiling used"), pct(pa.max_cap_ratio * 100), pct(pb.max_cap_ratio * 100),
+      (d.max_cap_ratio > 0 ? "+" : "") + fmt(d.max_cap_ratio * 100, 0) + "%p", heur);
+    add(T("남은 여유분", "Headroom left"), fmt(pa.headroom_pct, 1) + "%", fmt(pb.headroom_pct, 1) + "%",
+      (d.headroom_pct > 0 ? "+" : "") + fmt(d.headroom_pct, 1) + "%p", heur);
+    add(T("판정", "Verdict"), statusKo(pa.status), statusKo(pb.status), "", heur);
+    add(T("표시 대상 알레르겐", "Declarable allergens"), pa.allergens.join(", ") || "—", pb.allergens.join(", ") || "—", "", T("측정(EU 목록)", "measured (EU list)"));
     return rows.join("");
   }
 
@@ -505,7 +577,7 @@
   /* ================================================================ ID tab */
   function renderIdControls() {
     var host = byId("id-controls");
-    var groups = [["mood", "기분"], ["season", "계절"], ["space", "공간"], ["style", "스타일"]];
+    var groups = [["mood", T("기분", "Mood")], ["season", T("계절", "Season")], ["space", T("공간", "Space")], ["style", T("스타일", "Style")]];
     host.innerHTML = groups.map(function (g) {
       var key = g[0];
       var dim = D.meta.dimensions[key === "mood" ? "moods" : key + "s"];
@@ -730,10 +802,10 @@
     var sorted = MOL_LIST.slice().sort(function (a, b) {
       return (NOTE_ORDER[a.note] - NOTE_ORDER[b.note]) || a.name_ko.localeCompare(b.name_ko, "ko");
     });
-    sel.innerHTML = '<option value="">원료 추가…</option>' + sorted.filter(function (m) {
+    sel.innerHTML = '<option value="">' + T("원료 추가…", "Add material…") + '</option>' + sorted.filter(function (m) {
       return have.indexOf(m.id) < 0;
     }).map(function (m) {
-      return '<option value="' + esc(m.id) + '">' + esc(NOTE_LABEL[m.note]) + " · " + esc(m.name_ko) + " (" + esc(m.formula) + ")</option>";
+      return '<option value="' + esc(m.id) + '">' + esc(noteLabel(m.note)) + " · " + esc(molName(m)) + " (" + esc(m.formula) + ")</option>";
     }).join("");
   }
 
@@ -741,20 +813,20 @@
     var host = byId("studio-items");
     var items = state.studio.items;
     byId("studio-source").textContent = state.studio.source
-      ? "불러온 아코드: " + state.studio.source : "직접 배합";
+      ? T("불러온 아코드: ", "Loaded accord: ") + state.studio.source : T("직접 배합", "Custom blend");
     if (!items.length) {
-      host.innerHTML = '<p class="empty-note">원료가 없습니다. ID 탭에서 아코드를 불러오거나 아래에서 원료를 추가하세요.</p>';
+      host.innerHTML = '<p class="empty-note">' + T("원료가 없습니다. ID 탭에서 아코드를 불러오거나 아래에서 원료를 추가하세요.", "No materials yet. Load an accord from the ID tab or add materials below.") + '</p>';
     } else {
       host.innerHTML = items.map(function (it, idx) {
         var m = MOL[it.id];
         var cap = m.working_cap_pct;
         return '<div class="item" data-idx="' + idx + '">' +
-          '<div class="item-head"><b>' + esc(m.name_ko) + "</b>" +
-          '<span class="note-tag" data-note="' + m.note + '">' + esc(NOTE_LABEL[m.note]) + "</span>" +
-          '<span class="item-cap">상한 ' + fmt(cap) + "%</span>" +
-          '<button type="button" class="icon-btn" data-remove="' + idx + '" aria-label="' + esc(m.name_ko) + ' 삭제">×</button></div>' +
+          '<div class="item-head"><b>' + esc(molName(m)) + "</b>" +
+          '<span class="note-tag" data-note="' + m.note + '">' + esc(noteLabel(m.note)) + "</span>" +
+          '<span class="item-cap">' + T("상한 ", "cap ") + fmt(cap) + "%</span>" +
+          '<button type="button" class="icon-btn" data-remove="' + idx + '" aria-label="' + esc(molName(m)) + ' ' + T("삭제", "remove") + '">×</button></div>' +
           '<div class="item-body"><input type="range" min="0" max="100" step="1" value="' +
-          Math.round(it.share) + '" data-share="' + idx + '" aria-label="' + esc(m.name_ko) + ' 비중">' +
+          Math.round(it.share) + '" data-share="' + idx + '" aria-label="' + esc(molName(m)) + ' ' + T("비중", "share") + '">' +
           "<output>" + fmt(it.share) + "%</output></div></div>";
       }).join("");
       $$("#studio-items [data-share]").forEach(function (input) {
@@ -777,7 +849,7 @@
     var sum = state.studio.items.reduce(function (s, it) { return s + Number(it.share); }, 0);
     var note = byId("studio-load-note");
     var pt = PRODUCT[state.studio.product];
-    note.textContent = "권장 " + fmt(pt.load_min) + "–" + fmt(pt.load_max) + "% · 배합 합계 " + fmt(sum) + "%";
+    note.textContent = T("권장 ", "Recommended ") + fmt(pt.load_min) + "–" + fmt(pt.load_max) + T("% · 배합 합계 ", "% · blend total ") + fmt(sum) + "%";
     note.style.color = (Math.abs(sum - 100) > 0.5 && state.studio.items.length) ? "var(--warn)" : "";
   }
 
@@ -789,37 +861,36 @@
     var safety = byId("studio-safety");
     if (!f) {
       summary.innerHTML = "";
-      tbody.innerHTML = '<tr><td colspan="8" class="placeholder">원료를 추가하면 계산됩니다.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="placeholder">' + T("원료를 추가하면 계산됩니다.", "Add materials to see the calculation.") + '</td></tr>';
       cbody.innerHTML = "";
       safety.className = "safety";
-      safety.innerHTML = "<h4>안전 판정</h4><p>계산할 배합이 없습니다.</p>";
+      safety.innerHTML = "<h4>" + T("안전 판정", "Safety verdict") + "</h4><p>" + T("계산할 배합이 없습니다.", "No blend to calculate.") + "</p>";
       renderBalance(null);
       renderScenarios(null);
       return;
     }
     summary.innerHTML = [
-      ["총 용량", fmt(f.vol), "mL"],
-      ["부향률", fmt(f.load), "%"],
-      ["완성품 부향률", fmt(f.finishedLoad, 2), "% w/w"],
-      ["향 농축액", fmt(f.fragMass, 2), "g"],
-      ["총 무게", fmt(f.total, 2), "g"],
-      ["판정", f.status === "ok" ? "적합" : (f.status === "caution" ? "주의" : "초과"), ""]
+      [T("총 용량", "Total volume"), fmt(f.vol), "mL"],
+      [T("부향률", "Fragrance load"), fmt(f.load), "%"],
+      [T("완성품 부향률", "Finished load"), fmt(f.finishedLoad, 2), "% w/w"],
+      [T("향 농축액", "Fragrance concentrate"), fmt(f.fragMass, 2), "g"],
+      [T("총 무게", "Total mass"), fmt(f.total, 2), "g"],
+      [T("판정", "Verdict"), statusKo(f.status), ""]
     ].map(function (row) {
       return '<div class="stat"><div class="k">' + esc(row[0]) + '</div><div class="v">' +
         esc(row[1]) + (row[2] ? '<span class="u">' + esc(row[2]) + "</span>" : "") + "</div></div>";
     }).join("");
 
     tbody.innerHTML = f.rows.map(function (r) {
-      return "<tr><td><b>" + esc(r.m.name_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" +
-        esc(r.m.formula) + (r.m.state !== "liquid" ? " · 고체" : "") + "</span></td>" +
-        '<td><span class="note-tag" data-note="' + r.m.note + '">' + esc(NOTE_LABEL[r.m.note]) + "</span></td>" +
+      return "<tr><td><b>" + esc(molName(r.m)) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" +
+        esc(r.m.formula) + (r.m.state !== "liquid" ? " · " + T("고체", "solid") : "") + "</span></td>" +
+        '<td><span class="note-tag" data-note="' + r.m.note + '">' + esc(noteLabel(r.m.note)) + "</span></td>" +
         '<td class="num">' + fmt(r.share) + '</td><td class="num">' + fmt(r.neatVol, 3) +
         '</td><td class="num">' + fmt(r.neatMass, 3) +
         '</td><td class="num">' + fmt(r.finished, 3) +
         '</td><td class="num">' + fmt(r.capBase) + (f.pt.cap_scale !== 1 ?
           ' <span style="color:var(--muted)">×' + fmt(f.pt.cap_scale) + "</span>" : "") + '</td>' +
-        '<td><span class="status-pill ' + r.status + '">' +
-        (r.status === "ok" ? "ok" : (r.status === "caution" ? "주의" : "초과")) + "</span></td></tr>";
+        '<td><span class="status-pill ' + r.status + '">' + esc(statusShort(r.status)) + "</span></td></tr>";
     }).join("");
 
     cbody.innerHTML = f.carriers.map(function (c) {
@@ -829,8 +900,8 @@
     }).join("");
 
     safety.className = "safety" + (f.status === "ok" ? " clean" : "");
-    safety.innerHTML = "<h4>안전 판정 · " + (f.status === "ok" ? "적합" : (f.status === "caution" ? "주의" : "상한 초과")) + "</h4>" +
-      (f.allergens.length ? '<p style="margin-bottom:8px">라벨 표시 대상 알레르겐(EU 기준 0.001% 이상): <b>' +
+    safety.innerHTML = "<h4>" + T("안전 판정 · ", "Safety verdict · ") + statusKo(f.status) + "</h4>" +
+      (f.allergens.length ? '<p style="margin-bottom:8px">' + T("라벨 표시 대상 알레르겐(EU 기준 0.001% 이상): ", "Allergens requiring a label (EU, ≥ 0.001%): ") + "<b>" +
         esc(f.allergens.join(", ")) + "</b></p>" : "") +
       "<ul>" + f.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
 
@@ -841,10 +912,10 @@
     var propHost = byId("studio-properties");
     if (propHost) {
       propHost.innerHTML = [
-        ["평균 분자량", fmt(p.mean_mw, 1), "g/mol"],
-        ["평균 LogP", fmt(p.mean_logp, 2), "계산"],
-        ["평균 TPSA", fmt(p.mean_tpsa, 1), "Å²"],
-        ["상한 여유분", fmt(p.headroom_pct, 1), "%"]
+        [T("평균 분자량", "Mean MW"), fmt(p.mean_mw, 1), "g/mol"],
+        [T("평균 LogP", "Mean LogP"), fmt(p.mean_logp, 2), T("계산", "calc")],
+        [T("평균 TPSA", "Mean TPSA"), fmt(p.mean_tpsa, 1), "Å²"],
+        [T("상한 여유분", "Ceiling headroom"), fmt(p.headroom_pct, 1), "%"]
       ].map(function (row) {
         return '<div class="stat prop"><div class="k">' + esc(row[0]) + '</div><div class="v">' +
           esc(row[1]) + '<span class="u">' + esc(row[2]) + "</span></div></div>";
@@ -1147,8 +1218,8 @@
   function renderStudio() {
     var pt = PRODUCT[state.studio.product];
     byId("studio-product").value = state.studio.product;
-    byId("studio-product-note").textContent = pt.description + " (권장 " + fmt(pt.load_min) + "–" + fmt(pt.load_max) + "%, " +
-      (pt.exposure === "skin" ? "피부 도포" : "공간 확산 ×" + fmt(pt.cap_scale)) + ")";
+    byId("studio-product-note").textContent = (isEn() ? pt.name_en : pt.description) + T(" (권장 ", " (recommended ") + fmt(pt.load_min) + "–" + fmt(pt.load_max) + "%, " +
+      (pt.exposure === "skin" ? T("피부 도포", "skin leave-on") : T("공간 확산 ×", "ambient ×") + fmt(pt.cap_scale)) + ")";
     var vol = byId("studio-volume");
     vol.value = state.studio.volume;
     byId("studio-volume-out").textContent = fmt(state.studio.volume);
@@ -1202,8 +1273,10 @@
       notePyramidHtml(b.balance);
     var bd = byId("compare-boundary");
     if (bd) {
-      bd.innerHTML = "물성 평균은 향 농축액의 질량 가중 평균입니다. LogP·TPSA는 구조에서 계산한 추정치이고, " +
-        "노트 비중·안전 여유분은 각 지표의 경계를 그대로 물려받습니다 — <b>METHOD</b> 탭에서 근거 등급과 출처를 확인하세요.";
+      bd.innerHTML = boundaryText("compare",
+        "물성 평균은 향 농축액의 질량 가중 평균입니다. LogP·TPSA는 구조에서 계산한 추정치이고, " +
+        "노트 비중·안전 여유분은 각 지표의 경계를 그대로 물려받습니다 — <b>METHOD</b> 탭에서 근거 등급과 출처를 확인하세요.") +
+        (isEn() ? " Check evidence grades and sources in the <b>METHOD</b> tab." : "");
     }
   }
 
@@ -1228,9 +1301,14 @@
 
   /* ============================================================ METHOD (v0.2) */
   function kindChip(kind) {
-    var labels = { measured: "측정", derived: "유도·계산", heuristic: "휴리스틱" };
+    var labels = { measured: T("측정", "measured"), derived: T("유도·계산", "derived"), heuristic: T("휴리스틱", "heuristic") };
     return '<span class="kind-chip ' + esc(kind) + '">' + esc(labels[kind] || kind) + "</span>";
   }
+  var KIND_DESC_EN = {
+    measured: "Measured values published in a public dataset or record; the original source (DOI) can be checked directly.",
+    derived: "Values calculated from public inputs by a stated, reproducible method; the method and inputs are recorded alongside.",
+    heuristic: "Rule-based, curated indicators with no measured target. They are ranking aids, not measurements or predictions."
+  };
 
   function renderMethod() {
     var prov = D.provenance;
@@ -1239,8 +1317,8 @@
     if (host) {
       host.innerHTML = prov.kinds.map(function (k) {
         return '<div class="kind-card ' + esc(k.id) + '">' + kindChip(k.id) +
-          '<b>' + esc(String(prov.counts[k.id] || 0)) + "개 지표</b>" +
-          '<p>' + esc(k.description_ko) + "</p></div>";
+          '<b>' + esc(String(prov.counts[k.id] || 0)) + T("개 지표", " indicators") + '</b>' +
+          '<p>' + esc(T(k.description_ko, KIND_DESC_EN[k.id] || k.description_ko)) + "</p></div>";
       }).join("");
     }
     var list = byId("method-list");
@@ -1250,24 +1328,24 @@
           return r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">' + esc(r.label) + "</a>" : esc(r.label);
         }).join(" · ");
         return '<details class="method-item ' + esc(ind.kind) + '"' + (i < 2 ? " open" : "") + ">" +
-          "<summary>" + kindChip(ind.kind) + "<b>" + esc(ind.label_ko) + "</b>" +
-          '<span class="mi-en">' + esc(ind.label_en) + "</span>" +
+          "<summary>" + kindChip(ind.kind) + "<b>" + esc(T(ind.label_ko, ind.label_en)) + "</b>" +
+          '<span class="mi-en">' + esc(T(ind.label_en, ind.label_ko)) + "</span>" +
           '<span class="mi-unit mono">' + esc(ind.unit) + "</span></summary>" +
           '<div class="mi-body">' +
           '<p class="mi-formula mono">' + esc(ind.formula) + "</p>" +
-          '<p><span class="mi-k">근거</span>' + esc(ind.basis_ko) + "</p>" +
-          '<p class="mi-boundary"><span class="mi-k">경계</span>' + esc(ind.boundary_ko) + "</p>" +
-          (ind.inputs && ind.inputs.length ? '<p class="mi-used"><span class="mi-k">입력</span>' + esc(ind.inputs.join(" · ")) + "</p>" : "") +
-          (ind.used_in && ind.used_in.length ? '<p class="mi-used"><span class="mi-k">쓰이는 곳</span>' + esc(ind.used_in.join(" · ")) + "</p>" : "") +
-          (refs ? '<p class="mi-refs"><span class="mi-k">참고</span>' + refs + "</p>" : "") +
+          '<p><span class="mi-k">' + T("근거", "Basis") + '</span>' + esc(ind.basis_ko) + "</p>" +
+          '<p class="mi-boundary"><span class="mi-k">' + T("경계", "Boundary") + '</span>' + esc(ind.boundary_ko) + "</p>" +
+          (ind.inputs && ind.inputs.length ? '<p class="mi-used"><span class="mi-k">' + T("입력", "Inputs") + '</span>' + esc(ind.inputs.join(" · ")) + "</p>" : "") +
+          (ind.used_in && ind.used_in.length ? '<p class="mi-used"><span class="mi-k">' + T("쓰이는 곳", "Used in") + '</span>' + esc(ind.used_in.join(" · ")) + "</p>" : "") +
+          (refs ? '<p class="mi-refs"><span class="mi-k">' + T("참고", "Reference") + '</span>' + refs + "</p>" : "") +
           "</div></details>";
       }).join("");
     }
     var bounds = byId("method-boundaries");
     if (bounds) {
-      var names = [["science", "과학"], ["safety", "안전"], ["model", "모델"], ["clean_room", "클린룸"]];
+      var names = [["science", T("과학", "Scientific")], ["safety", T("안전", "Safety")], ["model", T("모델", "Model")], ["clean_room", T("클린룸", "Clean-room")]];
       bounds.innerHTML = names.filter(function (n) { return prov.boundaries[n[0]]; }).map(function (n) {
-        return '<div class="bound-item"><b>' + esc(n[1]) + " 경계</b><p>" + esc(prov.boundaries[n[0]]) + "</p></div>";
+        return '<div class="bound-item"><b>' + esc(n[1]) + T(" 경계", " boundary") + '</b><p>' + esc(boundaryText(n[0], prov.boundaries[n[0]])) + "</p></div>";
       }).join("");
     }
     var refsHost = byId("method-refs");
@@ -1742,19 +1820,19 @@
     NOTES.forEach(function (n) {
       var lo = targets[n.id][0], hi = targets[n.id][1], v = share[n.id];
       if (v > hi + 0.5) flags.push({ code: n.id + "_heavy", note: n.id, excess: v - hi,
-        detail: n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%를 넘습니다." });
+        detail: T(n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%를 넘습니다.", NOTE_EN[n.id] + " note is " + fmt(v, 1) + "%, above the working band " + fmt(lo) + "–" + fmt(hi) + "%.") });
       else if (v < lo - 0.5) flags.push({ code: n.id + "_thin", note: n.id, excess: lo - v,
-        detail: n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%에 못 미칩니다." });
+        detail: T(n.label + " 노트가 " + fmt(v, 1) + "%로 작업 범위 " + fmt(lo) + "–" + fmt(hi) + "%에 못 미칩니다.", NOTE_EN[n.id] + " note is " + fmt(v, 1) + "%, below the working band " + fmt(lo) + "–" + fmt(hi) + "%.") });
     });
     var minMaterials = (D.gcms && D.gcms.min_materials) || 3;
     if (f.rows.length < minMaterials) {
-      flags.push({ code: "few_materials", detail: "원료가 " + f.rows.length + "종입니다 — 노트 피라미드를 읽으려면 최소 " + minMaterials + "종이 필요합니다." });
+      flags.push({ code: "few_materials", detail: T("원료가 " + f.rows.length + "종입니다 — 노트 피라미드를 읽으려면 최소 " + minMaterials + "종이 필요합니다.", "Only " + f.rows.length + " material(s) — a note pyramid needs at least " + minMaterials + " materials to read.") });
     }
     var biggest = null;
     f.rows.forEach(function (r) { if (!biggest || r.share > biggest.share) biggest = r; });
     var singleWarn = (D.gcms && D.gcms.single_material_share_warn) || 50;
     if (biggest && biggest.share >= singleWarn) {
-      flags.push({ code: "single_material", detail: biggest.m.name_ko + " 한 종이 농축액의 " + fmt(biggest.share, 1) + "%를 차지합니다." });
+      flags.push({ code: "single_material", detail: T(biggest.m.name_ko + " 한 종이 농축액의 " + fmt(biggest.share, 1) + "%를 차지합니다.", molName(biggest.m) + " alone takes " + fmt(biggest.share, 1) + "% of the concentrate.") });
     }
 
     var tight = [], caps = {}, deficit = 0;
@@ -1763,7 +1841,7 @@
       var cap = maxShareFor(f, r.m.id, r.status === "over" ? 1.0 : 0.6);
       caps[r.m.id] = cap;
       deficit += Math.max(0, r.share - cap);
-      tight.push({ id: r.m.id, name: r.m.name_ko, status: r.status, cap: cap, share: r.share,
+      tight.push({ id: r.m.id, name: molName(r.m), status: r.status, cap: cap, share: r.share,
         reduction: rounded(r.share - cap), ratio: r.ratio });
     });
     var pool = f.rows.filter(function (r) { return caps[r.m.id] == null; });
@@ -1786,57 +1864,67 @@
     var caution = tight.filter(function (t) { return t.status === "caution" && t.reduction >= 0.1; });
     if (over.length) {
       var parts = over.map(function (t) { return t.name + " " + fmt(t.share, 1) + "%→" + fmt(t.cap, 1) + "%"; }).join(", ");
-      suggestions.push("상한 초과 원료를 줄이세요 — " + parts + ". " +
+      suggestions.push(T("상한 초과 원료를 줄이세요 — " + parts + ". " +
         (pool.length
           ? "줄인 몫을 상한 안에 있는 원료에 나눠 재계산하면 판정은 '" + statusKo(verified.status) + "'입니다."
-          : "다만 상한에 걸린 원료가 조성의 전부라 비중만 바꿔서는 해결되지 않습니다 — 상한이 높은 원료를 더하거나 부향률을 낮추세요."));
-      suggestions.push("조성을 그대로 두려면 부향률을 " + fmt(loadCeiling) + "% 이하로 낮춰야 상한 안에 들어옵니다.");
+          : "다만 상한에 걸린 원료가 조성의 전부라 비중만 바꿔서는 해결되지 않습니다 — 상한이 높은 원료를 더하거나 부향률을 낮추세요."),
+        "Reduce the materials over their ceiling — " + parts + ". " +
+        (pool.length
+          ? "Recomputing after sharing the removed amount among materials inside their ceiling gives the verdict '" + statusKo(verified.status) + "'."
+          : "Every material is at its ceiling, so re-weighting alone cannot fix it — add a higher-ceiling material or lower the load.")));
+      suggestions.push(T("조성을 그대로 두려면 부향률을 " + fmt(loadCeiling) + "% 이하로 낮춰야 상한 안에 들어옵니다.",
+        "To keep this composition unchanged, lower the load to " + fmt(loadCeiling) + "% or less."));
     }
     if (caution.length && !over.length) {
-      suggestions.push("상한의 60%를 넘는 원료가 있습니다 — " +
+      suggestions.push(T("상한의 60%를 넘는 원료가 있습니다 — " +
         caution.map(function (t) { return t.name + " " + fmt(t.share, 1) + "%→" + fmt(t.cap, 1) + "%"; }).join(", ") +
-        "로 낮추면 감작 여유가 생깁니다 (현재 판정은 '" + statusKo(f.status) + "').");
+        "로 낮추면 감작 여유가 생깁니다 (현재 판정은 '" + statusKo(f.status) + "').",
+        "Some materials exceed 60% of their ceiling — lowering " + caution.map(function (t) { return t.name + " " + fmt(t.share, 1) + "%→" + fmt(t.cap, 1) + "%"; }).join(", ") + " leaves sensitisation room (verdict now: '" + statusKo(f.status) + "')."));
     }
     if (!tight.length && headroom >= 40) {
-      suggestions.push("상한 여유가 " + fmt(headroom, 1) + "% 남아 있습니다 — 이 조성은 부향률 " + fmt(loadCeiling) +
-        "%까지 상한 안에 들어옵니다(권장 범위 " + fmt(f.pt.load_min) + "–" + fmt(f.pt.load_max) + "%는 별도로 지키세요).");
+      suggestions.push(T("상한 여유가 " + fmt(headroom, 1) + "% 남아 있습니다 — 이 조성은 부향률 " + fmt(loadCeiling) +
+        "%까지 상한 안에 들어옵니다(권장 범위 " + fmt(f.pt.load_min) + "–" + fmt(f.pt.load_max) + "%는 별도로 지키세요).",
+        fmt(headroom, 1) + "% of ceiling headroom remains — this composition stays inside every ceiling up to a load of " + fmt(loadCeiling) + "% (keep the recommended range " + fmt(f.pt.load_min) + "–" + fmt(f.pt.load_max) + "% separately)."));
     }
     flags.forEach(function (fl) {
       if (/_heavy$/.test(fl.code)) {
         var note = fl.note;
         var donor = null;
         f.rows.forEach(function (r) { if (r.m.note === note && r.status === "ok" && (!donor || r.share > donor.share)) donor = r; });
-        var text = fl.detail + " " + fmt(fl.excess, 1) + "%p만큼 다른 노트로 옮기는 것을 검토하세요";
+        var text = fl.detail + T(" " + fmt(fl.excess, 1) + "%p만큼 다른 노트로 옮기는 것을 검토하세요", " Consider moving " + fmt(fl.excess, 1) + " pp to another note");
         if (donor) {
           var move = rounded(Math.min(fl.excess, donor.share * 0.6));
-          text += " (예: " + donor.m.name_ko + " " + fmt(donor.share, 1) + "%에서 " + fmt(move, 1) + "%p 감소 → " +
-            fmt(Math.max(0, donor.share - move), 1) + "%)";
+          text += T(" (예: " + donor.m.name_ko + " " + fmt(donor.share, 1) + "%에서 " + fmt(move, 1) + "%p 감소 → " +
+            fmt(Math.max(0, donor.share - move), 1) + "%)",
+            " (e.g. " + donor.m.name + " " + fmt(donor.share, 1) + "% → " + fmt(Math.max(0, donor.share - move), 1) + "%, −" + fmt(move, 1) + " pp)");
         }
-        suggestions.push(text + " — 작업 범위 상단은 " + fmt(targets[note][1]) + "%입니다.");
+        suggestions.push(text + T(" — 작업 범위 상단은 " + fmt(targets[note][1]) + "%입니다.", " — the top of the working band is " + fmt(targets[note][1]) + "%."));
       } else if (/_thin$/.test(fl.code)) {
         var lo = targets[fl.note][0];
         var donor2 = null;
         f.rows.forEach(function (r) { if (r.m.note !== fl.note && r.status === "ok" && (!donor2 || r.share > donor2.share)) donor2 = r; });
-        var text2 = fl.detail + " " + fmt(fl.excess, 1) + "%p 늘리는 것을 검토하세요";
+        var text2 = fl.detail + T(" " + fmt(fl.excess, 1) + "%p 늘리는 것을 검토하세요", " Consider raising it by " + fmt(fl.excess, 1) + " pp");
         if (donor2) {
           var move2 = rounded(Math.min(fl.excess, donor2.share * 0.6));
-          text2 += " (예: " + donor2.m.name_ko + "에서 " + fmt(move2, 1) + "%p 감소 → 해당 노트로 이동)";
+          text2 += T(" (예: " + donor2.m.name_ko + "에서 " + fmt(move2, 1) + "%p 감소 → 해당 노트로 이동)",
+            " (e.g. take " + fmt(move2, 1) + " pp from " + donor2.m.name + ")");
         }
-        suggestions.push(text2 + " — 작업 범위 하단은 " + fmt(lo) + "%입니다.");
+        suggestions.push(text2 + T(" — 작업 범위 하단은 " + fmt(lo) + "%입니다.", " — the bottom of the working band is " + fmt(lo) + "%."));
       } else if (fl.code === "few_materials") {
-        suggestions.push(fl.detail + " 원료를 더하면 향조·노트를 나눠 설계할 수 있습니다.");
+        suggestions.push(fl.detail + T(" 원료를 더하면 향조·노트를 나눠 설계할 수 있습니다.", " Adding materials lets you design separate odour families and notes."));
       } else if (fl.code === "single_material") {
-        suggestions.push(fl.detail + " 한 원료가 절반을 넘으면 다른 노트가 눌립니다.");
+        suggestions.push(fl.detail + T(" 한 원료가 절반을 넘으면 다른 노트가 눌립니다.", " When one material passes half the blend, other notes are crowded out."));
       }
     });
-    if (!flags.length && !tight.length) suggestions.unshift("노트 균형과 안전 상한이 모두 작업 범위 안에 있습니다.");
+    if (!flags.length && !tight.length) suggestions.unshift(T("노트 균형과 안전 상한이 모두 작업 범위 안에 있습니다.", "Note balance and safety ceilings are both inside their working ranges."));
 
     return {
       note_share_pct: { top: rounded(share.top), middle: rounded(share.middle), base: rounded(share.base) },
       targets: targets, flags: flags, tight: tight, headroom: headroom,
       load_ceiling: loadCeiling, verified_status: verified.status, suggestions: suggestions,
-      boundary: "노트 작업 범위와 보완 제안은 공개 조향 관행을 요약한 휴리스틱입니다. 제안값은 같은 계량 모델로 " +
-        "재계산해 상한 이내임을 확인한 값이지만, 향의 좋음·지속시간·안전성 평가를 보장하지 않습니다."
+      boundary: T("노트 작업 범위와 보완 제안은 공개 조향 관행을 요약한 휴리스틱입니다. 제안값은 같은 계량 모델로 " +
+        "재계산해 상한 이내임을 확인한 값이지만, 향의 좋음·지속시간·안전성 평가를 보장하지 않습니다.",
+        "The note bands and suggestions are a heuristic summary of public perfumery practice. Suggested values were recomputed with the same dilution model and confirmed inside the ceiling, but they do not guarantee how pleasant, long-lasting or safe the blend is.")
     };
   }
 
@@ -1846,8 +1934,8 @@
   function scenarioBandLabels(diag) {
     return diag.flags.filter(function (fl) { return /_(heavy|thin)$/.test(fl.code); })
       .map(function (fl) {
-        var label = fl.note ? NOTE_LABEL[fl.note] : "";
-        return label + (/_heavy$/.test(fl.code) ? " 편중" : " 부족");
+        var label = fl.note ? noteLabel(fl.note) : "";
+        return label + (/_heavy$/.test(fl.code) ? T(" 편중", " heavy") : T(" 부족", " thin"));
       });
   }
 
@@ -1886,14 +1974,18 @@
     var byLoad = rows.slice().sort(function (a, b) { return a.max_load_pct - b.max_load_pct; });
     var binding = byLoad[0], loosest = byLoad[byLoad.length - 1];
     var roomiest = rows.slice().sort(function (a, b) { return b.headroom_pct - a.headroom_pct; })[0];
-    var statusLine = rows.map(function (r) { return r.label_ko + " " + r.status_ko; }).join(" · ");
+    var statusLine = rows.map(function (r) { return T(r.label_ko, r.label_en) + " " + statusKo(r.status); }).join(" · ");
+    var bindingLabel = T(binding.label_ko, binding.label_en);
+    var loosestLabel = T(loosest.label_ko, loosest.label_en);
     return {
       materials: state.studio.items.length,
       scenarios: rows,
       summary: {
         binding_scenario: binding.id, binding_scenario_ko: binding.label_ko,
+        binding_scenario_en: binding.label_en,
         lowest_max_load_pct: binding.max_load_pct,
         loosest_scenario: loosest.id, loosest_scenario_ko: loosest.label_ko,
+        loosest_scenario_en: loosest.label_en,
         highest_max_load_pct: loosest.max_load_pct,
         roomiest_at_default: roomiest.id, roomiest_at_default_ko: roomiest.label_ko,
         highest_headroom_pct: roomiest.headroom_pct,
@@ -1902,7 +1994,10 @@
         status_line_ko: statusLine,
         summary_ko: "같은 조성으로 상한을 지키며 넣을 수 있는 부향률은 " + binding.label_ko +
           "에서 가장 낮고 (" + fmt(binding.max_load_pct, 1) + "%), " + loosest.label_ko +
-          "에서 가장 높습니다(" + fmt(loosest.max_load_pct, 1) + "%). 기본 조건 판정: " + statusLine + "."
+          "에서 가장 높습니다(" + fmt(loosest.max_load_pct, 1) + "%). 기본 조건 판정: " + statusLine + ".",
+        summary_en: "The lowest load that stays inside every ceiling for this composition is on " + bindingLabel +
+          " (" + fmt(binding.max_load_pct, 1) + "%); the highest is on " + loosestLabel +
+          " (" + fmt(loosest.max_load_pct, 1) + "%). Default verdicts: " + statusLine + "."
       },
       boundary_ko: D.scenario_boundary || ""
     };
@@ -1917,38 +2012,284 @@
     if (!res) { host.innerHTML = ""; return; }
     var rows = res.scenarios.map(function (s) {
       var outside = s.outside_bands.length ? esc(s.outside_bands.join(", ")) : '<span style="color:var(--muted)">—</span>';
+      var ptName = (PRODUCT[s.product_type] && prodName(PRODUCT[s.product_type])) || s.product_type_name_ko;
       return "<tr class=\"scenario-row " + s.status + "\">" +
-        "<td><b>" + esc(s.label_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(s.ifra_category) + "</span></td>" +
-        '<td>' + esc(s.product_type_name_ko) + "</td>" +
+        "<td><b>" + esc(T(s.label_ko, s.label_en)) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(s.ifra_category) + "</span></td>" +
+        '<td>' + esc(ptName) + "</td>" +
         '<td class="num">' + fmt(s.load_pct) + "%</td>" +
-        '<td><span class="status-pill ' + s.status + '">' + esc(s.status_ko) + "</span></td>" +
+        '<td><span class="status-pill ' + s.status + '">' + esc(statusKo(s.status)) + "</span></td>" +
         '<td class="num">' + fmt(s.headroom_pct, 1) + "%</td>" +
         '<td class="num"><b>' + fmt(s.max_load_pct, 1) + "%</b>" +
-          (s.recommended_range_safe ? "" : '<br><span class="mono" style="color:var(--warn)">권장 상한 초과</span>') + "</td>" +
+          (s.recommended_range_safe ? "" : '<br><span class="mono" style="color:var(--warn)">' + T("권장 상한 초과", "above recommended") + '</span>') + "</td>" +
         "<td>" + outside + "</td></tr>";
     }).join("");
-    host.innerHTML = '<h4>다중 노선 일괄 비교 <span class="tag-heuristic">휴리스틱</span></h4>' +
+    host.innerHTML = '<h4>' + T("다중 노선 일괄 비교", "Three-route comparison") + ' <span class="tag-heuristic">' + T("휴리스틱", "Heuristic") + '</span></h4>' +
       '<div class="table-wrap"><table class="data-table scenario-table"><thead><tr>' +
-      '<th>노선</th><th>제형</th><th class="num">부향률</th><th>판정</th>' +
-      '<th class="num">상한 여유</th><th class="num">최대 부향률</th><th>노트 범위 밖</th>' +
+      '<th>' + T("노선", "Route") + '</th><th>' + T("제형", "Product") + '</th><th class="num">' + T("부향률", "Load") + '</th><th>' + T("판정", "Verdict") + '</th>' +
+      '<th class="num">' + T("상한 여유", "Headroom") + '</th><th class="num">' + T("최대 부향률", "Max load") + '</th><th>' + T("노트 범위 밖", "Outside bands") + '</th>' +
       "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
-      '<p class="balance-meta">' + esc(res.summary.summary_ko) + "</p>" +
-      '<p class="tiny-note">' + esc(res.boundary_ko) + "</p>";
+      '<p class="balance-meta">' + esc(T(res.summary.summary_ko, res.summary.summary_en)) + "</p>" +
+      '<p class="tiny-note">' + esc(boundaryText("scenario", res.boundary_ko)) + "</p>";
   }
 
-  /* -------------------------------------------- presets & saved accords (0.4) */
-  var SAVED_KEY = "olfactra.accords.v1";
+  /* -------------------------------------------- presets & accord versions (0.5) */
+  var HISTORY_KEY = "olfactra.accordHistory.v1";
+  var LEGACY_KEY = "olfactra.accords.v1";
+  var BUNDLE_KIND = "olfactra-accord-history";
+  var VERSION_BOUNDARY_KO = "버전 비교는 같은 계량 모델로 다시 계산한 두 스냅샷 사이의 산술 차이입니다. " +
+    "안전 판정·headroom·최대 부향률은 휴리스틱 안전 게이트에서 나온 값이고, 노트 작업 범위는 휴리스틱이며, " +
+    "평균 분자량·LogP·TPSA는 구조에서 계산한 유도 물성입니다. 이력은 변경 기록일 뿐 어느 버전이 더 좋거나 " +
+    "안전하다는 증거가 아니며, IFRA 인증·안정성 시험·규제 기록을 대체하지 않습니다.";
+  var VERSIONS = { accordId: null, diff: null, message: "" };
 
-  function savedAccords() {
+  function newAccordId() {
+    return "acc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function matKey(mats) {
+    var o = mats || {};
+    return Object.keys(o).sort().map(function (k) { return k + ":" + Number(o[k]).toFixed(3); }).join("|");
+  }
+
+  function loadHistories() {
+    var list = [];
     try {
-      var raw = localStorage.getItem(SAVED_KEY);
-      var list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
+      var raw = localStorage.getItem(HISTORY_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
+      } else {
+        var legacyRaw = localStorage.getItem(LEGACY_KEY);
+        var legacy = legacyRaw ? JSON.parse(legacyRaw) : [];
+        if (Array.isArray(legacy) && legacy.length) {
+          legacy.forEach(function (a) {
+            var created = a.savedAt
+              ? (String(a.savedAt).length <= 10 ? a.savedAt + "T00:00:00Z" : String(a.savedAt))
+              : new Date().toISOString();
+            var snap = computeSnapshot(a.items || [], a.product || "edp", 50, a.load == null ? null : a.load, {
+              version: 1, createdAt: created, name: a.name || T("무제", "Untitled"), memo: "", tags: []
+            });
+            if (!snap) return;
+            list.push({ id: newAccordId(), name: a.name || T("무제", "Untitled"), memo: "", tags: [],
+                        created_at: created, updated_at: created, versions: [snap] });
+          });
+          writeHistories(list);
+        }
+      }
+    } catch (e) { list = []; }
+    return list.map(normaliseHistory);
   }
 
-  function writeSavedAccords(list) {
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ }
+  function writeHistories(list) {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* private mode */ }
+  }
+
+  function normaliseHistory(h) {
+    if (!h) return h;
+    if (!h.id) h.id = newAccordId();
+    if (!Array.isArray(h.versions)) h.versions = [];
+    if (!Array.isArray(h.tags)) h.tags = [];
+    h.versions.forEach(function (v, i) { v.version = i + 1; });
+    return h;
+  }
+
+  function findHistory(list, id) {
+    var hit = null;
+    (list || []).forEach(function (h) { if (h.id === id) hit = h; });
+    return hit;
+  }
+
+  function findHistoryByName(list, name) {
+    var key = String(name || "").trim().toLowerCase();
+    var hit = null;
+    (list || []).forEach(function (h) { if (String(h.name || "").trim().toLowerCase() === key) hit = h; });
+    return hit;
+  }
+
+  // mirrors olfactra_core.versions.make_snapshot: the same buildFormula /
+  // balanceDiagnosis / evaluateScenarios / propProfile calls STUDIO already shows.
+  function computeSnapshot(items, product, volume, load, meta) {
+    var clean = (items || []).filter(function (it) { return MOL[it.id] && Number(it.share) > 0; })
+      .map(function (it) { return { id: it.id, share: Number(it.share) }; });
+    var f = buildFormula(product || "edp", Number(volume) || 50, load, clean);
+    if (!f) return null;
+    var p = propProfile(f);
+    var d = balanceDiagnosis(f);
+    var scen = evaluateScenarios(clean);
+    var mats = {};
+    normalisedItems(clean).forEach(function (it) { mats[it.id] = Math.round(it.share * 10000) / 10000; });
+    return {
+      version: meta.version, created_at: meta.createdAt, name: meta.name || "", memo: meta.memo || "",
+      tags: (meta.tags || []).slice(),
+      product_type: f.pt.id, product_type_ko: f.pt.name_ko,
+      volume_ml: Math.round(f.vol * 1000) / 1000,
+      load_pct: Math.round(f.load * 1000) / 1000,
+      materials: mats,
+      status: f.status,
+      headroom_pct: d.headroom,
+      max_cap_ratio: p.max_cap_ratio,
+      max_load_pct: d.load_ceiling,
+      note_share_pct: { top: d.note_share_pct.top, middle: d.note_share_pct.middle, base: d.note_share_pct.base },
+      properties: (function () {
+        // same precision as olfactra_core.compare.property_profile (2 decimals)
+        var wsum = 0, mw = 0, logp = 0, tpsa = 0, solid = 0;
+        f.rows.forEach(function (r) {
+          var w = r.neatMass;
+          wsum += w; mw += r.m.molecular_weight * w;
+          logp += (r.m.logp == null ? 0 : r.m.logp) * w;
+          tpsa += (r.m.tpsa == null ? 0 : r.m.tpsa) * w;
+          if (r.m.state !== "liquid") solid += r.share;
+        });
+        function r2(v) { return wsum ? Math.round(v / wsum * 100) / 100 : 0; }
+        return { mean_mw: r2(mw), mean_logp: r2(logp), mean_tpsa: r2(tpsa),
+                 solid_share_pct: Math.round(solid * 100) / 100 };
+      })(),
+      scenarios: (scen ? scen.scenarios : []).map(function (s) {
+        return { id: s.id, label_ko: s.label_ko, label_en: s.label_en, product_type: s.product_type,
+                 load_pct: s.load_pct, status: s.status, headroom_pct: s.headroom_pct,
+                 max_cap_ratio: s.max_cap_ratio, max_load_pct: s.max_load_pct };
+      })
+    };
+  }
+
+  function summarizeDiff(d, lang) {
+    var lines = [];
+    var s = d.safety;
+    var en = lang === "en";
+    function stw(x) { return en ? (STATUS_EN[x] || x) : statusKo(x); }
+    if (s.status_before !== s.status_after) {
+      lines.push(en ? ("Safety verdict changed from " + stw(s.status_before) + " to " + stw(s.status_after) + ".")
+                    : ("안전 판정이 " + stw(s.status_before) + " → " + stw(s.status_after) + "로 바뀌었습니다."));
+    }
+    if (Math.abs(s.headroom_delta_pp) >= 1.0) {
+      lines.push(en
+        ? ("Ceiling headroom " + fmt(s.headroom_pct_before, 1) + "% → " + fmt(s.headroom_pct_after, 1) +
+           "% (" + (s.headroom_delta_pp > 0 ? "+" : "") + fmt(s.headroom_delta_pp, 1) + " pp), " +
+           (s.headroom_delta_pp > 0 ? "wider." : "tighter."))
+        : ("상한 여유(headroom)가 " + fmt(s.headroom_pct_before, 1) + "% → " + fmt(s.headroom_pct_after, 1) +
+           "% (" + (s.headroom_delta_pp > 0 ? "+" : "") + fmt(s.headroom_delta_pp, 1) + "%p)로 " +
+           (s.headroom_delta_pp > 0 ? "넓어졌습니다." : "좁아졌습니다.")));
+    }
+    if (Math.abs(d.max_load_pct.delta) >= 1.0) {
+      lines.push(en
+        ? ("Max load for this composition " + fmt(d.max_load_pct.before, 1) + "% → " + fmt(d.max_load_pct.after, 1) +
+           "% (" + (d.max_load_pct.delta > 0 ? "+" : "") + fmt(d.max_load_pct.delta, 1) + " pp).")
+        : ("이 조성의 최대 부향률이 " + fmt(d.max_load_pct.before, 1) + "% → " + fmt(d.max_load_pct.after, 1) +
+           "% (" + (d.max_load_pct.delta > 0 ? "+" : "") + fmt(d.max_load_pct.delta, 1) + "%p)."));
+    }
+    var changed = d.materials.changes.filter(function (c) { return c.change === "changed"; });
+    if (changed.length) {
+      var top = changed.slice(0, 4).map(function (c) {
+        return T(c.name_ko, c.name) + " " + (c.delta > 0 ? "+" : "") + fmt(c.delta, 1) + (en ? " pp" : "%p");
+      }).join(", ");
+      lines.push(en ? ("Largest material share changes: " + top + ".") : ("원료 비중 변화가 큰 항목: " + top + "."));
+    }
+    if (d.materials.added.length) {
+      lines.push(en ? ("Added: " + d.materials.added.map(function (m) { return MOL[m] ? MOL[m].name : m; }).join(", ") + ".")
+                    : ("새로 들어간 원료: " + d.materials.added.map(function (m) { return MOL[m] ? MOL[m].name_ko : m; }).join(", ") + "."));
+    }
+    if (d.materials.removed.length) {
+      lines.push(en ? ("Removed: " + d.materials.removed.map(function (m) { return MOL[m] ? MOL[m].name : m; }).join(", ") + ".")
+                    : ("빠진 원료: " + d.materials.removed.map(function (m) { return MOL[m] ? MOL[m].name_ko : m; }).join(", ") + "."));
+    }
+    var big = ["top", "middle", "base"].sort(function (a, b) {
+      return Math.abs(d.notes.delta_pp[b]) - Math.abs(d.notes.delta_pp[a]);
+    })[0];
+    if (Math.abs(d.notes.delta_pp[big]) >= 1.0) {
+      lines.push(en
+        ? (NOTE_EN[big] + " note " + (d.notes.delta_pp[big] > 0 ? "+" : "") + fmt(d.notes.delta_pp[big], 1) +
+           " pp (" + fmt(d.notes.before[big], 0) + "% → " + fmt(d.notes.after[big], 0) + "%).")
+        : (NOTE_LABEL[big] + " 노트가 " + (d.notes.delta_pp[big] > 0 ? "+" : "") + fmt(d.notes.delta_pp[big], 1) +
+           "%p (" + fmt(d.notes.before[big], 0) + "% → " + fmt(d.notes.after[big], 0) + "%)."));
+    }
+    if (!lines.length) {
+      lines.push(en ? "The two versions are effectively identical in composition, headroom and note structure."
+                    : "두 버전의 조성·안전 여유·노트 구조가 사실상 같습니다.");
+    }
+    return lines;
+  }
+
+  // mirrors olfactra_core.versions.diff_snapshots (after − before)
+  function diffSnapshots(before, after) {
+    before = before || {}; after = after || {};
+    var mb = {}, ma = {}, changes = [], added = [], removed = [];
+    Object.keys(before.materials || {}).forEach(function (k) { mb[k] = Number(before.materials[k]); });
+    Object.keys(after.materials || {}).forEach(function (k) { ma[k] = Number(after.materials[k]); });
+    var ids = Object.keys(mb).concat(Object.keys(ma)).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+    ids.forEach(function (mid) {
+      var b = mb[mid] || 0, a = ma[mid] || 0;
+      var delta = Math.round((a - b) * 100) / 100;
+      var kind = (mid in mb) ? ((mid in ma) ? (Math.abs(delta) < 0.005 ? "same" : "changed") : "removed") : "added";
+      if (kind === "same") return;
+      if (kind === "added") added.push(mid);
+      if (kind === "removed") removed.push(mid);
+      var m = MOL[mid] || { name: mid, name_ko: mid, note: "" };
+      changes.push({ id: mid, change: kind, before: Math.round(b * 100) / 100, after: Math.round(a * 100) / 100,
+                     delta: delta, name: m.name, name_ko: m.name_ko, note: m.note });
+    });
+    changes.sort(function (x, y) { return (Math.abs(y.delta) - Math.abs(x.delta)) || x.id.localeCompare(y.id); });
+    var shareL1 = Math.round(changes.reduce(function (s, c) { return s + Math.abs(c.delta); }, 0) * 100) / 100;
+    var maxAbs = changes.reduce(function (m, c) { return Math.max(m, Math.abs(c.delta)); }, 0);
+
+    var nb = before.note_share_pct || {}, na = after.note_share_pct || {};
+    var noteDelta = { top: 0, middle: 0, base: 0 };
+    ["top", "middle", "base"].forEach(function (k) {
+      noteDelta[k] = Math.round(((na[k] || 0) - (nb[k] || 0)) * 100) / 100;
+    });
+    var pb = before.properties || {}, pa = after.properties || {};
+    var propDiff = {};
+    ["mean_mw", "mean_logp", "mean_tpsa", "solid_share_pct"].forEach(function (k) {
+      var b = Number(pb[k] || 0), a = Number(pa[k] || 0);
+      propDiff[k] = { before: Math.round(b * 100) / 100, after: Math.round(a * 100) / 100,
+                      delta: Math.round((a - b) * 100) / 100 };
+    });
+    var sb = {}, sa = {};
+    (before.scenarios || []).forEach(function (s) { sb[s.id] = s; });
+    (after.scenarios || []).forEach(function (s) { sa[s.id] = s; });
+    var order = (after.scenarios || before.scenarios || []).map(function (s) { return s.id; });
+    var scen = order.map(function (sid) {
+      var b = sb[sid] || {}, a = sa[sid] || {};
+      var hb = Number(b.headroom_pct || 0), ha = Number(a.headroom_pct || 0);
+      var lb = Number(b.max_load_pct || 0), la = Number(a.max_load_pct || 0);
+      return { id: sid, label_ko: a.label_ko || b.label_ko || sid, label_en: a.label_en || b.label_en || sid,
+               status_before: b.status || null, status_after: a.status || null,
+               headroom_pct_before: hb, headroom_pct_after: ha,
+               headroom_delta_pp: Math.round((ha - hb) * 10) / 10,
+               max_load_pct_before: lb, max_load_pct_after: la,
+               max_load_delta: Math.round((la - lb) * 10) / 10 };
+    });
+    var headB = Number(before.headroom_pct || 0), headA = Number(after.headroom_pct || 0);
+    var loadB = Number(before.max_load_pct || 0), loadA = Number(after.max_load_pct || 0);
+    var ratioB = Number(before.max_cap_ratio || 0), ratioA = Number(after.max_cap_ratio || 0);
+    var changed = changes.length > 0 || before.status !== after.status ||
+      ["top", "middle", "base"].some(function (k) { return Math.abs(noteDelta[k]) >= 0.05; }) ||
+      Math.abs(headA - headB) >= 0.05 || Math.abs(loadA - loadB) >= 0.05;
+    var diff = {
+      schema_version: D.meta.schema_version,
+      labels: { a: "v" + (before.version == null ? "?" : before.version), b: "v" + (after.version == null ? "?" : after.version) },
+      changed: changed,
+      materials: { changes: changes, added: added, removed: removed,
+                   share_l1_pct: shareL1, max_abs_delta_pct: Math.round(maxAbs * 100) / 100 },
+      notes: {
+        before: { top: Math.round(Number(nb.top || 0) * 100) / 100, middle: Math.round(Number(nb.middle || 0) * 100) / 100,
+                  base: Math.round(Number(nb.base || 0) * 100) / 100 },
+        after: { top: Math.round(Number(na.top || 0) * 100) / 100, middle: Math.round(Number(na.middle || 0) * 100) / 100,
+                 base: Math.round(Number(na.base || 0) * 100) / 100 },
+        delta_pp: noteDelta
+      },
+      safety: { status_before: before.status || null, status_after: after.status || null,
+                headroom_pct_before: Math.round(headB * 10) / 10, headroom_pct_after: Math.round(headA * 10) / 10,
+                headroom_delta_pp: Math.round((headA - headB) * 10) / 10,
+                max_cap_ratio_before: Math.round(ratioB * 1000) / 1000, max_cap_ratio_after: Math.round(ratioA * 1000) / 1000,
+                max_cap_ratio_delta: Math.round((ratioA - ratioB) * 1000) / 1000 },
+      max_load_pct: { before: Math.round(loadB * 10) / 10, after: Math.round(loadA * 10) / 10,
+                      delta: Math.round((loadA - loadB) * 10) / 10 },
+      properties: propDiff,
+      scenarios: scen
+    };
+    diff.summary_ko = summarizeDiff(diff, "ko");
+    diff.summary_en = summarizeDiff(diff, "en");
+    return diff;
   }
 
   function renderPresets() {
@@ -1957,7 +2298,7 @@
     var presets = D.accord_presets || [];
     host.innerHTML = presets.map(function (p) {
       return '<button type="button" class="btn ghost small preset-btn" data-preset="' + esc(p.id) + '" ' +
-        'title="' + esc(p.description_ko) + '">' + esc(p.name_ko) +
+        'title="' + esc(T(p.description_ko, p.name_en)) + '">' + esc(T(p.name_ko, p.name_en)) +
         (p.status_at_hint ? ' <span class="preset-status ' + p.status_at_hint + '">' + statusKo(p.status_at_hint) + "</span>" : "") +
         "</button>";
     }).join("");
@@ -1975,7 +2316,7 @@
     });
     state.studio.product = preset.product_hint;
     state.studio.load = preset.load_pct;
-    state.studio.source = preset.name_ko;
+    state.studio.source = T(preset.name_ko, preset.name_en);
     byId("studio-product").value = state.studio.product;
     renderStudio();
     saveStudio();
@@ -1984,57 +2325,355 @@
   function renderSavedAccords() {
     var sel = byId("studio-saved");
     if (!sel) return;
-    var list = savedAccords();
-    sel.innerHTML = '<option value="">저장한 아코드…</option>' + list.map(function (a, i) {
-      return '<option value="' + i + '">' + esc(a.name) + " · " + a.items.length + "종" +
-        (a.product && PRODUCT[a.product] ? " · " + esc(PRODUCT[a.product].name_ko) : "") + "</option>";
+    var list = loadHistories();
+    sel.innerHTML = '<option value="">' + T("저장한 아코드…", "Saved accords…") + "</option>" + list.map(function (h) {
+      var cur = h.versions[h.versions.length - 1];
+      var pt = cur && PRODUCT[cur.product_type] ? PRODUCT[cur.product_type] : null;
+      return '<option value="' + esc(h.id) + '">' + esc(h.name) + " · v" + h.versions.length +
+        (pt ? " · " + esc(prodName(pt)) : "") + "</option>";
     }).join("");
+  }
+
+  function parseTags(text) {
+    return String(text || "").split(/[,，]/).map(function (t) { return t.trim(); })
+      .filter(function (t, i, a) { return t && a.indexOf(t) === i; }).slice(0, 8);
   }
 
   function saveNamedAccord() {
     var input = byId("studio-accord-name");
-    if (!input) return;
+    if (!input) return null;
     var name = String(input.value || "").trim();
-    if (!name) { input.focus(); return; }
-    if (!state.studio.items.length) return;
-    var list = savedAccords();
-    var entry = {
-      name: name.slice(0, 60), items: state.studio.items.map(function (it) {
-        return { id: it.id, share: Number(it.share) };
-      }),
-      product: state.studio.product, load: state.studio.load,
-      savedAt: new Date().toISOString().slice(0, 10)
-    };
-    var existing = -1;
-    list.forEach(function (a, i) { if (a.name === entry.name) existing = i; });
-    if (existing >= 0) list[existing] = entry; else list.unshift(entry);
-    writeSavedAccords(list.slice(0, 40));
+    if (!name) { if (input.focus) input.focus(); return null; }
+    if (!state.studio.items.length) return null;
+    var memoEl = byId("studio-accord-memo");
+    var tagsEl = byId("studio-accord-tags");
+    var memo = memoEl ? String(memoEl.value || "").trim().slice(0, 120) : "";
+    var tagsRaw = tagsEl ? String(tagsEl.value || "").trim() : "";
+    var tags = tagsRaw ? parseTags(tagsRaw) : null;
+    var list = loadHistories();
+    var hist = findHistoryByName(list, name);
+    var now = new Date().toISOString();
+    var versionNo = hist ? hist.versions.length + 1 : 1;
+    var snap = computeSnapshot(state.studio.items, state.studio.product, state.studio.volume,
+                               state.studio.load, { version: versionNo, createdAt: now, name: name,
+                                                    memo: memo, tags: tags || (hist ? hist.tags : []) });
+    if (!snap) return null;
+    if (!hist) {
+      hist = { id: newAccordId(), name: name, memo: memo, tags: tags || [],
+               created_at: now, updated_at: now, versions: [snap] };
+      list.unshift(hist);
+    } else {
+      hist.versions.push(snap);
+      hist.updated_at = now;
+      if (memo) hist.memo = memo;
+      if (tags) hist.tags = tags;
+    }
+    writeHistories(list.slice(0, 40));
     input.value = "";
+    if (memoEl) memoEl.value = "";
+    if (tagsEl) tagsEl.value = "";
+    state.studio.source = name;
+    VERSIONS.accordId = hist.id;
+    VERSIONS.diff = versionNo >= 2 ? { accordId: hist.id, version: versionNo } : null;
+    VERSIONS.message = T("'" + name + "' v" + versionNo + "을(를) 저장했습니다.", "Saved '" + name + "' v" + versionNo + ".");
+    renderStudioItems();
     renderSavedAccords();
+    renderVersions();
+    return snap;
+  }
+
+  function applySnapshotToStudio(snap) {
+    if (!snap) return;
+    state.studio.items = Object.keys(snap.materials || {}).filter(function (id) { return MOL[id]; })
+      .map(function (id) { return { id: id, share: Number(snap.materials[id]) }; });
+    state.studio.product = PRODUCT[snap.product_type] ? snap.product_type : state.studio.product;
+    state.studio.volume = Number(snap.volume_ml) || state.studio.volume;
+    state.studio.load = snap.load_pct == null ? null : Number(snap.load_pct);
+    state.studio.source = snap.name || state.studio.source;
+    byId("studio-product").value = state.studio.product;
+    renderStudio();
+    saveStudio();
+  }
+
+  function restoreVersion(accordId, version) {
+    var hist = findHistory(loadHistories(), accordId);
+    if (!hist || !hist.versions[version - 1]) return null;
+    var snap = hist.versions[version - 1];
+    applySnapshotToStudio(snap);
+    return snap;
   }
 
   function loadNamedAccord() {
     var sel = byId("studio-saved");
-    if (!sel || sel.value === "") return;
-    var list = savedAccords();
-    var entry = list[Number(sel.value)];
-    if (!entry) return;
-    state.studio.items = (entry.items || []).filter(function (it) { return MOL[it.id]; })
-      .map(function (it) { return { id: it.id, share: Number(it.share) }; });
-    state.studio.product = PRODUCT[entry.product] ? entry.product : state.studio.product;
-    state.studio.load = (entry.load == null) ? null : Number(entry.load);
-    state.studio.source = entry.name;
-    byId("studio-product").value = state.studio.product;
-    renderStudio(); saveStudio();
+    if (!sel || !sel.value) return;
+    var hist = findHistory(loadHistories(), sel.value);
+    if (!hist || !hist.versions.length) return;
+    applySnapshotToStudio(hist.versions[hist.versions.length - 1]);
+    VERSIONS.accordId = hist.id;
+    VERSIONS.diff = null;
+    renderVersions();
   }
 
   function deleteNamedAccord() {
     var sel = byId("studio-saved");
-    if (!sel || sel.value === "") return;
-    var list = savedAccords();
-    list.splice(Number(sel.value), 1);
-    writeSavedAccords(list);
+    if (!sel || !sel.value) return;
+    var list = loadHistories();
+    var hist = findHistory(list, sel.value);
+    if (!hist) return;
+    if (typeof window.confirm === "function" &&
+        !window.confirm(T("'" + hist.name + "' 아코드와 모든 버전을 삭제할까요?", "Delete '" + hist.name + "' and all its versions?"))) return;
+    list = list.filter(function (x) { return x.id !== hist.id; });
+    writeHistories(list);
+    if (VERSIONS.accordId === hist.id) { VERSIONS.accordId = null; VERSIONS.diff = null; }
     renderSavedAccords();
+    renderVersions();
+  }
+
+  function fmtStamp(iso) {
+    if (!iso) return "—";
+    return String(iso).replace("T", " ").slice(0, 16);
+  }
+
+  function deltaClass(v) { return v > 0 ? "vd-delta-pos" : (v < 0 ? "vd-delta-neg" : ""); }
+  function signed(v, digits, unit) {
+    var n = Number(v) || 0;
+    return (n > 0 ? "+" : "") + fmt(n, digits == null ? 1 : digits) + (unit || "");
+  }
+
+  function renderVersionDiff(hist) {
+    var host = byId("version-diff");
+    if (!host) return;
+    if (!VERSIONS.diff || VERSIONS.diff.accordId !== hist.id) { host.innerHTML = ""; return; }
+    var va = VERSIONS.diff.version, vb = va - 1;
+    if (va < 2 || va > hist.versions.length) {
+      host.innerHTML = '<p class="vd-empty">' + T("v2부터 이전 버전과 비교할 수 있습니다.", "Compare with the previous version from v2 onward.") + "</p>";
+      return;
+    }
+    var before = hist.versions[vb - 1], after = hist.versions[va - 1];
+    var d = diffSnapshots(before, after);
+    var lines = isEn() ? d.summary_en : d.summary_ko;
+
+    var matRows = d.materials.changes.map(function (c) {
+      var kind = c.change === "added" ? T("추가", "added") : (c.change === "removed" ? T("삭제", "removed") : "");
+      return "<tr><td>" + esc(T(c.name_ko, c.name)) + (kind ? ' <span class="v-tag">' + esc(kind) + "</span>" : "") +
+        '</td><td class="num">' + fmt(c.before, 1) + " → " + fmt(c.after, 1) +
+        '</td><td class="num ' + deltaClass(c.delta) + '">' + signed(c.delta, 1, "%p") + "</td></tr>";
+    }).join("") || '<tr><td colspan="3" class="vd-empty">' + T("원료 비중 변화 없음", "No material share change") + "</td></tr>";
+
+    var noteRows = ["top", "middle", "base"].map(function (k) {
+      return "<tr><td>" + esc(noteLabel(k)) + '</td><td class="num">' + fmt(d.notes.before[k], 1) + " → " +
+        fmt(d.notes.after[k], 1) + '</td><td class="num ' + deltaClass(d.notes.delta_pp[k]) + '">' +
+        signed(d.notes.delta_pp[k], 1, "%p") + "</td></tr>";
+    }).join("");
+
+    var scenRows = d.scenarios.map(function (s) {
+      return "<tr><td>" + esc(T(s.label_ko, s.label_en)) + '</td><td class="num">' +
+        esc(T(statusShort(s.status_before), STATUS_SHORT_EN[s.status_before] || s.status_before)) + " → " +
+        esc(T(statusShort(s.status_after), STATUS_SHORT_EN[s.status_after] || s.status_after)) +
+        '</td><td class="num">' + fmt(s.headroom_pct_before, 1) + " → " + fmt(s.headroom_pct_after, 1) +
+        ' <span class="' + deltaClass(s.headroom_delta_pp) + '">(' + signed(s.headroom_delta_pp, 1) + ")</span></td>" +
+        '<td class="num">' + fmt(s.max_load_pct_before, 1) + " → " + fmt(s.max_load_pct_after, 1) +
+        ' <span class="' + deltaClass(s.max_load_delta) + '">(' + signed(s.max_load_delta, 1) + ")</span></td></tr>";
+    }).join("");
+
+    var propRows = [
+      ["mean_mw", T("평균 분자량", "Mean MW"), "g/mol"],
+      ["mean_logp", T("평균 LogP", "Mean LogP"), ""],
+      ["mean_tpsa", T("평균 TPSA", "Mean TPSA"), "Å²"]
+    ].map(function (x) {
+      var pr = d.properties[x[0]];
+      return "<tr><td>" + esc(x[1]) + '</td><td class="num">' + fmt(pr.before, 2) + " → " + fmt(pr.after, 2) +
+        '</td><td class="num ' + deltaClass(pr.delta) + '">' + signed(pr.delta, 2, x[2] ? " " + x[2] : "") + "</td></tr>";
+    }).join("");
+
+    host.innerHTML =
+      "<h4>" + T("버전 비교", "Version diff") + " · v" + esc(vb) + " → v" + esc(va) + "</h4>" +
+      '<div class="vd-grid">' +
+        '<div class="vd-box"><h5>' + T("원료 비중 Δ (%p)", "Material share Δ (pp)") + '</h5><table>' +
+          '<tr><td colspan="3" class="vd-empty">' + T("전체 변동 ", "Total variation ") + fmt(d.materials.share_l1_pct, 1) + "%p</td></tr>" + matRows + "</table></div>" +
+        '<div class="vd-box"><h5>' + T("노트 피라미드 Δ", "Note pyramid Δ") + '</h5><table>' + noteRows + "</table></div>" +
+        '<div class="vd-box"><h5>' + T("3노선 안전 여유 Δ (headroom · 최대 부향률)", "Three-route safety Δ (headroom · max load)") + '</h5><table>' + scenRows + "</table></div>" +
+        '<div class="vd-box"><h5>' + T("물성 Δ (질량 가중 평균)", "Property Δ (mass-weighted)") + '</h5><table>' + propRows + "</table></div>" +
+      "</div>" +
+      '<ul class="vd-list">' + lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" +
+      '<p class="tiny-note">' + esc(T(VERSION_BOUNDARY_KO, BOUNDARY_EN.version)) + "</p>";
+  }
+
+  function renderVersions() {
+    var sel = byId("version-accord");
+    var listHost = byId("version-list");
+    var diffHost = byId("version-diff");
+    var bnd = byId("version-boundary");
+    if (!sel || !listHost) return;
+    if (bnd) bnd.textContent = T(VERSION_BOUNDARY_KO, BOUNDARY_EN.version);
+    var list = loadHistories();
+    if (!list.length) {
+      sel.innerHTML = "";
+      listHost.innerHTML = '<div class="version-empty">' +
+        T("저장한 아코드가 없습니다 — 왼쪽에서 이름을 붙여 저장하면 v1이 만들어지고, 같은 이름으로 다시 저장하면 v2가 쌓입니다.",
+          "No saved accords yet — save a blend with a name on the left to create v1; saving the same name again adds v2.") + "</div>";
+      if (diffHost) diffHost.innerHTML = "";
+      return;
+    }
+    if (!VERSIONS.accordId || !findHistory(list, VERSIONS.accordId)) VERSIONS.accordId = list[0].id;
+    var hist = findHistory(list, VERSIONS.accordId);
+    sel.innerHTML = list.map(function (h) {
+      return '<option value="' + esc(h.id) + '"' + (h.id === hist.id ? " selected" : "") + ">" + esc(h.name) +
+        " · v" + h.versions.length + "</option>";
+    }).join("");
+
+    var rows = hist.versions.slice().reverse().map(function (v) {
+      var pt = PRODUCT[v.product_type];
+      var isCurrent = v.version === hist.versions.length;
+      var tags = (hist.tags || []).length
+        ? '<span class="v-tags">' + hist.tags.map(function (t) { return '<span class="v-tag">' + esc(t) + "</span>"; }).join("") + "</span>"
+        : "";
+      return '<div class="version-row' + (isCurrent ? " is-current" : "") + '" data-version-row="' + v.version + '">' +
+        '<div><span class="v-badge">v' + esc(v.version) + "</span></div>" +
+        '<div class="v-meta"><b>' + esc(v.memo || hist.memo || hist.name) + "</b>" + tags +
+          "<br>" + esc(fmtStamp(v.created_at)) + " · " + esc(pt ? prodName(pt) : v.product_type) + " " + fmt(v.volume_ml) +
+          " mL · " + T("부향률 ", "load ") + fmt(v.load_pct) + "% · " + T("원료 ", "") + Object.keys(v.materials || {}).length + T("종", "") + "</div>" +
+        '<div class="v-meta"><span class="status-pill ' + esc(v.status) + '">' + esc(statusKo(v.status)) + "</span><br>" +
+          T("상한 여유 ", "headroom ") + "<b>" + fmt(v.headroom_pct, 1) + "%</b> · " + T("최대 부향률 ", "max load ") +
+          "<b>" + fmt(v.max_load_pct, 1) + "%</b></div>" +
+        '<div class="v-meta">' + T("노트 ", "notes ") + esc(fmt(v.note_share_pct.top, 0)) + "/" + esc(fmt(v.note_share_pct.middle, 0)) + "/" +
+          esc(fmt(v.note_share_pct.base, 0)) + "%<br>" + T("평균 MW ", "mean MW ") + fmt(v.properties.mean_mw, 1) + " · LogP " +
+          fmt(v.properties.mean_logp, 2) + " · TPSA " + fmt(v.properties.mean_tpsa, 1) + "</div>" +
+        '<div class="v-actions">' +
+          (v.version > 1 ? '<button type="button" class="btn ghost small" data-v-action="compare" data-v="' + v.version + '">' + T("이전과 비교", "Compare") + "</button>" : "") +
+          '<button type="button" class="btn small" data-v-action="restore" data-v="' + v.version + '">' + T("복원", "Restore") + "</button>" +
+          '<button type="button" class="btn ghost small" data-v-action="duplicate" data-v="' + v.version + '">' + T("복제", "Duplicate") + "</button>" +
+          '<button type="button" class="btn ghost small" data-v-action="delete" data-v="' + v.version + '">' + T("삭제", "Delete") + "</button>" +
+        "</div></div>";
+    }).join("");
+    listHost.innerHTML = rows + (VERSIONS.message ? '<p class="version-msg">' + esc(VERSIONS.message) + "</p>" : "");
+    $$("#version-list [data-v-action]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        onVersionAction(btn.getAttribute("data-v-action"), Number(btn.getAttribute("data-v")), hist.id);
+      });
+    });
+    renderVersionDiff(hist);
+  }
+
+  function onVersionAction(action, version, accordId) {
+    var list = loadHistories();
+    var hist = findHistory(list, accordId || VERSIONS.accordId);
+    if (!hist) return;
+    VERSIONS.message = "";
+    if (action === "compare") {
+      VERSIONS.diff = { accordId: hist.id, version: version };
+      renderVersions();
+      return;
+    }
+    if (action === "restore") {
+      restoreVersion(hist.id, version);
+      VERSIONS.accordId = hist.id;
+      VERSIONS.diff = { accordId: hist.id, version: version };
+      renderSavedAccords();
+      renderVersions();
+      var card = byId("studio-versions-card");
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (action === "duplicate") {
+      var src = hist.versions[version - 1];
+      if (!src) return;
+      var baseName = hist.name + T(" (복사본)", " (copy)");
+      var copyName = baseName, k = 2;
+      while (findHistoryByName(list, copyName)) { copyName = baseName + " " + k; k++; }
+      var now = new Date().toISOString();
+      var dupSnap = JSON.parse(JSON.stringify(src));
+      dupSnap.name = copyName; dupSnap.version = 1; dupSnap.created_at = now;
+      var dup = { id: newAccordId(), name: copyName, memo: hist.memo, tags: (hist.tags || []).slice(),
+                  created_at: now, updated_at: now, versions: [dupSnap] };
+      list.unshift(dup);
+      writeHistories(list.slice(0, 40));
+      VERSIONS.accordId = dup.id;
+      VERSIONS.diff = null;
+      VERSIONS.message = T("'" + copyName + "' 아코드를 v" + version + "에서 복제했습니다.", "Duplicated '" + hist.name + "' v" + version + " as '" + copyName + "'.");
+      renderSavedAccords();
+      renderVersions();
+      return;
+    }
+    if (action === "delete") {
+      if (hist.versions.length === 1) {
+        if (typeof window.confirm === "function" &&
+            !window.confirm(T("마지막 버전을 삭제하면 아코드 전체가 지워집니다. 계속할까요?", "Deleting the last version removes the accord. Continue?"))) return;
+        list = list.filter(function (x) { return x.id !== hist.id; });
+        VERSIONS.accordId = list.length ? list[0].id : null;
+        VERSIONS.diff = null;
+      } else {
+        if (typeof window.confirm === "function" &&
+            !window.confirm(T("v" + version + "을(를) 삭제할까요? 뒤 번호는 다시 매깁니다.", "Delete v" + version + "? Later versions will be renumbered."))) return;
+        hist.versions.splice(version - 1, 1);
+        hist.versions.forEach(function (s2, i) { s2.version = i + 1; });
+        hist.updated_at = hist.versions[hist.versions.length - 1].created_at;
+        if (VERSIONS.diff && VERSIONS.diff.accordId === hist.id && VERSIONS.diff.version >= version) VERSIONS.diff = null;
+      }
+      writeHistories(list);
+      renderSavedAccords();
+      renderVersions();
+      return;
+    }
+  }
+
+  function exportHistoryBundle() {
+    var list = loadHistories();
+    var bundle = { kind: BUNDLE_KIND, schema_version: D.meta.schema_version, app_version: D.meta.version,
+                   exported_at: new Date().toISOString(), accords: list };
+    download("olfactra-accord-history-" + new Date().toISOString().slice(0, 10) + ".json",
+      JSON.stringify(bundle, null, 2), "application/json");
+    return bundle;
+  }
+
+  function importHistoryBundle(data) {
+    if (!data || (data.kind && data.kind !== BUNDLE_KIND) || !Array.isArray(data.accords)) {
+      throw new Error(T("아코드 번들 형식이 아닙니다.", "Not an OLFACTRA accord-history bundle."));
+    }
+    var list = loadHistories();
+    var accordsAdded = 0, versionsAdded = 0;
+    data.accords.forEach(function (inc) {
+      if (!inc || !Array.isArray(inc.versions)) return;
+      var target = findHistoryByName(list, inc.name);
+      if (!target) {
+        var h = JSON.parse(JSON.stringify(inc));
+        if (!h.id || findHistory(list, h.id)) h.id = newAccordId();
+        if (!Array.isArray(h.tags)) h.tags = [];
+        h.versions.forEach(function (v, i) { v.version = i + 1; });
+        list.push(normaliseHistory(h));
+        accordsAdded++;
+      } else {
+        var seen = {};
+        target.versions.forEach(function (v) { seen[String(v.created_at) + "|" + matKey(v.materials)] = true; });
+        inc.versions.forEach(function (v) {
+          var key = String(v.created_at) + "|" + matKey(v.materials);
+          if (seen[key]) return;
+          var cp = JSON.parse(JSON.stringify(v));
+          target.versions.push(cp);
+          target.versions[target.versions.length - 1].version = target.versions.length;
+          seen[key] = true;
+          versionsAdded++;
+        });
+        if (!target.memo && inc.memo) target.memo = inc.memo;
+        if ((!target.tags || !target.tags.length) && inc.tags && inc.tags.length) target.tags = inc.tags;
+      }
+    });
+    writeHistories(list.slice(0, 40));
+    VERSIONS.message = T("아코드 " + accordsAdded + "개 · 버전 " + versionsAdded + "개를 불러왔습니다.",
+                         "Imported " + accordsAdded + " accord(s) and " + versionsAdded + " version(s).");
+    renderSavedAccords();
+    renderVersions();
+    return { accords: accordsAdded, versions: versionsAdded };
+  }
+
+  function savedAccords() {
+    // backwards-compatible view of the latest version of each history
+    return loadHistories().map(function (h) {
+      var cur = h.versions[h.versions.length - 1] || {};
+      return { name: h.name, items: Object.keys(cur.materials || {}).map(function (id) {
+        return { id: id, share: cur.materials[id] };
+      }), product: cur.product_type, load: cur.load_pct, savedAt: String(cur.created_at || "").slice(0, 10) };
+    });
   }
 
   function renderBalance(f) {
@@ -2044,20 +2683,20 @@
     var d = balanceDiagnosis(f);
     var bands = NOTES.map(function (n) {
       var v = d.note_share_pct[n.id], lo = d.targets[n.id][0], hi = d.targets[n.id][1];
-      var state = (v > hi + 0.5) ? "과다" : (v < lo - 0.5 ? "부족" : "범위 안");
+      var state = (v > hi + 0.5) ? T("과다", "high") : (v < lo - 0.5 ? T("부족", "low") : T("범위 안", "in range"));
       var cls = (v > hi + 0.5) ? "over" : (v < lo - 0.5 ? "caution" : "ok");
       return '<div class="note-row">' +
-        '<span class="note-name">' + esc(n.label) + "</span>" +
-        '<span class="note-track" title="작업 범위 ' + fmt(lo) + "–" + fmt(hi) + '%">' +
+        '<span class="note-name">' + esc(noteLabel(n.id)) + "</span>" +
+        '<span class="note-track" title="' + T("작업 범위 ", "working band ") + fmt(lo) + "–" + fmt(hi) + '%">' +
         '<span class="note-band" style="left:' + fmt(lo, 1) + '%;width:' + fmt(hi - lo, 1) + '%"></span>' +
         '<span class="note-dot ' + cls + '" style="left:' + Math.max(0, Math.min(100, v)) + '%"></span></span>' +
         '<span class="note-val">' + fmt(v, 1) + '% <em>' + state + "</em></span></div>";
     }).join("");
-    host.innerHTML = "<h4>노트 균형 진단 <span class=\"tag-heuristic\">휴리스틱</span></h4>" +
+    host.innerHTML = "<h4>" + T("노트 균형 진단", "Note balance diagnosis") + ' <span class="tag-heuristic">' + T("휴리스틱", "Heuristic") + '</span></h4>' +
       '<div class="note-bars">' + bands + "</div>" +
-      '<p class="balance-meta">이 조성으로 상한을 지키는 최대 부향률 <b>' + fmt(d.load_ceiling) + "%</b> · " +
-      "상한 여유 <b>" + fmt(d.headroom, 1) + "%</b>" +
-      (d.verified_status !== f.status ? " · 제안 반영 시 판정 <b>" + statusKo(d.verified_status) + "</b>" : "") + "</p>" +
+      '<p class="balance-meta">' + T("이 조성으로 상한을 지키는 최대 부향률 ", "Largest load keeping this composition inside every ceiling ") + "<b>" + fmt(d.load_ceiling) + "%</b> · " +
+      T("상한 여유 ", "ceiling headroom ") + "<b>" + fmt(d.headroom, 1) + "%</b>" +
+      (d.verified_status !== f.status ? T(" · 제안 반영 시 판정 ", " · verdict after suggestions ") + "<b>" + statusKo(d.verified_status) + "</b>" : "") + "</p>" +
       "<ul>" + d.suggestions.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" +
       '<p class="tiny-note">' + esc(d.boundary) + "</p>";
   }
@@ -2189,7 +2828,8 @@
     var col = column === "wax" ? "wax" : "db5";
     var ref = riRef(id, col);
     var out = { column: col, column_label_ko: riColumnLabel(col), input_ri: value, ref_ri: ref,
-                ri_delta: null, ri_status: "no_ref", ri_status_ko: RI_STATUS_KO.no_ref };
+                ri_delta: null, ri_status: "no_ref", ri_status_ko: RI_STATUS_KO.no_ref,
+                ri_status_en: RI_STATUS_EN.no_ref };
     if (value == null) return out;
     if (ref == null) return out;
     var d = Math.round((value - ref) * 10) / 10;
@@ -2198,6 +2838,7 @@
     out.ri_delta = d;
     out.ri_status = st;
     out.ri_status_ko = RI_STATUS_KO[st];
+    out.ri_status_en = RI_STATUS_EN[st];
     var e = RI.entries[id];
     if (e && e.note_ko) out.ref_note_ko = e.note_ko;
     return out;
@@ -2227,7 +2868,7 @@
     var cls = "ri-pill " + check.ri_status;
     var delta = (check.ri_delta == null) ? "" : "Δ" + (check.ri_delta > 0 ? "+" : "") + Number(check.ri_delta).toFixed(1);
     return '<span class="' + cls + '" title="' + esc(check.column_label_ko || "") + '">' +
-      esc(check.ri_status_ko) + (delta ? " " + esc(delta) : "") + "</span>";
+      esc(T(check.ri_status_ko, check.ri_status_en || RI_STATUS_EN[check.ri_status] || check.ri_status_ko)) + (delta ? " " + esc(delta) : "") + "</span>";
   }
 
   function gcmsParse(text, column) {
@@ -2478,7 +3119,7 @@
     if (!summary) return;
     if (!res) {
       summary.innerHTML = "";
-      if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr>';
+      if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="placeholder">' + T("조성표를 불러오고 분석하기를 누르면 표시됩니다.", "Load a composition table and press Analyze to see the matches.") + '</td></tr>';
       if (unmatched) unmatched.innerHTML = "";
       if (famHost) famHost.innerHTML = "";
       if (noteHost) noteHost.innerHTML = "";
@@ -2489,22 +3130,22 @@
     var cov = res.coverage;
     var riS = res.riSummary || null;
     var statRows = [
-      ["성분", fmt(cov.total), "개"],
-      ["매칭", fmt(cov.matched), "개 · " + fmt(cov.countPct, 1) + "%"],
-      ["매칭 면적", fmt(cov.matchedArea, 1), "%"],
-      ["미매칭", fmt(cov.unmatched), "개"],
-      ["재구성 원료", fmt(res.composition.materials), "종"],
-      ["판정", res.formula ? statusKo(res.formula.status) : "—", ""]
+      [T("성분", "Components"), fmt(cov.total), T("개", "")],
+      [T("매칭", "Matched"), fmt(cov.matched), T("개 · ", " · ") + fmt(cov.countPct, 1) + "%"],
+      [T("매칭 면적", "Matched area"), fmt(cov.matchedArea, 1), "%"],
+      [T("미매칭", "Unmatched"), fmt(cov.unmatched), T("개", "")],
+      [T("재구성 원료", "Rebuilt materials"), fmt(res.composition.materials), T("종", "")],
+      [T("판정", "Verdict"), res.formula ? statusKo(res.formula.status) : "—", ""]
     ];
     if (riS && riS.checked) {
-      statRows.splice(5, 0, ["RI 일치", fmt(riS.counts.verified) + "/" + fmt(riS.checked), "종"]);
+      statRows.splice(5, 0, [T("RI 일치", "RI verified"), fmt(riS.counts.verified) + "/" + fmt(riS.checked), T("종", "")]);
     }
     summary.innerHTML = statRows.map(function (row) {
       return '<div class="stat"><div class="k">' + esc(row[0]) + '</div><div class="v">' + esc(row[1]) +
         (row[2] ? '<span class="u">' + esc(row[2]) + "</span>" : "") + "</div></div>";
     }).join("") +
-      '<p class="hint mono">' + esc(res.dataset.basis === "area_pct" ? "기준: 피크 면적 % (검출기 응답)" : "기준: 농도 %") +
-      " · 입력 합계 " + fmt(res.dataset.total, 2) + "% · " + esc(state.gcms.label || "") + "</p>";
+      '<p class="hint mono">' + esc(res.dataset.basis === "area_pct" ? T("기준: 피크 면적 % (검출기 응답)", "Basis: peak area % (detector response)") : T("기준: 농도 %", "Basis: concentration %")) +
+      T(" · 입력 합계 ", " · input total ") + fmt(res.dataset.total, 2) + "% · " + esc(state.gcms.label || "") + "</p>";
 
     if (tbody) {
       tbody.innerHTML = res.matches.map(function (m) {
@@ -2518,60 +3159,63 @@
         }
         var riCellHtml = riCell;
         if (m.ri_check) riCellHtml += "<br>" + riBadge(m.ri_check);
-        else if (c.ri != null && !m.id && m.ri_candidates && m.ri_candidates.length) riCellHtml += '<br><span class="ri-pill candidate">후보 ' + m.ri_candidates.length + "</span>";
-        else if (c.ri != null && !m.id) riCellHtml += '<br><span class="ri-pill no_ref">후보 없음</span>';
-        else if (c.ri != null) riCellHtml += '<br><span class="ri-pill no_ref">문헌값 없음</span>';
+        else if (c.ri != null && !m.id && m.ri_candidates && m.ri_candidates.length) riCellHtml += '<br><span class="ri-pill candidate">' + T("후보 ", "candidate ") + m.ri_candidates.length + "</span>";
+        else if (c.ri != null && !m.id) riCellHtml += '<br><span class="ri-pill no_ref">' + T("후보 없음", "no candidate") + '</span>';
+        else if (c.ri != null) riCellHtml += '<br><span class="ri-pill no_ref">' + T("문헌값 없음", "no reference") + '</span>';
         return "<tr><td><b>" + esc(c.name) + "</b>" + (c.rt != null ? '<br><span class="mono" style="color:var(--muted)">RT ' + fmt(c.rt, 2) + "</span>" : "") + "</td>" +
           "<td>" + esc(c.cas || "—") + '</td><td class="num">' + fmt(c.value, 2) + "</td>" +
           '<td class="ri-cell">' + riCellHtml + "</td>" +
-          "<td>" + (mol ? "<b>" + esc(mol.name_ko) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(mol.name) + "</span>" : "—") + "</td>" +
-          "<td>" + (m.id ? '<span class="method-pill">' + esc(m.methodLabel) + "</span>" +
-            ' <span class="tag-evidence">' + (m.identity === "measured" ? "측정 동정" : "유도 동정") + "</span>"
-            : '<span class="method-pill none">미매칭</span>') + "</td>" +
-          "<td>" + (mol ? esc(NOTE_LABEL[mol.note]) : "—") + "</td></tr>";
+          "<td>" + (mol ? "<b>" + esc(molName(mol)) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(isEn() ? mol.name_ko : mol.name) + "</span>" : "—") + "</td>" +
+          "<td>" + (m.id ? '<span class="method-pill">' + esc(T(m.methodLabel, ({cid: "CID match", cas: "CAS match", name: "Name match", synonym: "Synonym match"}[m.method] || m.methodLabel))) + "</span>" +
+            ' <span class="tag-evidence">' + (m.identity === "measured" ? T("측정 동정", "measured ID") : T("유도 동정", "derived ID")) + "</span>"
+            : '<span class="method-pill none">' + T("미매칭", "Unmatched") + '</span>') + "</td>" +
+          "<td>" + (mol ? esc(noteLabel(mol.note)) : "—") + "</td></tr>";
       }).join("");
     }
 
     if (unmatched) {
       var um = res.matches.filter(function (m) { return !m.id; });
       unmatched.innerHTML = um.length
-        ? "<h4>미매칭 성분 (계산에서 제외)</h4><ul class=\"unmatched-list\">" + um.map(function (m) {
+        ? "<h4>" + T("미매칭 성분 (계산에서 제외)", "Unmatched components (excluded from calculation)") + "</h4><ul class=\"unmatched-list\">" + um.map(function (m) {
             var cands = (m.ri_candidates || []).map(function (c) {
-              return esc(c.name_ko) + " " + fmt(c.ref_ri, 0) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + Number(c.ri_delta).toFixed(1) + ")";
+              return esc(T(c.name_ko, c.name)) + " " + fmt(c.ref_ri, 0) + " (Δ" + (c.ri_delta > 0 ? "+" : "") + Number(c.ri_delta).toFixed(1) + ")";
             });
-            return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(m.reason || "") +
-              (cands.length ? '<div class="ri-cand"><span class="ri-pill candidate">RI 후보</span> ' + cands.join(" · ") + "</div>" : "") + "</li>";
-          }).join("") + "</ul><p class=\"tiny-note\">라이브러리에 없는 피크는 비슷한 분자로 대체하지 않고 그대로 남깁니다. RI 후보는 확인해 볼 분자일 뿐, 동정이 아닙니다.</p>"
-        : '<p class="tiny-note">모든 성분이 라이브러리와 일치했습니다.</p>';
+            return "<li><b>" + esc(m.component.name) + "</b> · " + fmt(m.component.value, 2) + "% — " + esc(T(m.reason || "", m.id ? "" : "Not in the library")) +
+              (cands.length ? '<div class="ri-cand"><span class="ri-pill candidate">' + T("RI 후보", "RI candidates") + '</span> ' + cands.join(" · ") + "</div>" : "") + "</li>";
+          }).join("") + "</ul><p class=\"tiny-note\">" + T("라이브러리에 없는 피크는 비슷한 분자로 대체하지 않고 그대로 남깁니다. RI 후보는 확인해 볼 분자일 뿐, 동정이 아닙니다.", "Peaks that are not in the library stay unmatched rather than being swapped for a look-alike. RI candidates are molecules to check — they are not identifications.") + "</p>"
+        : '<p class="tiny-note">' + T("모든 성분이 라이브러리와 일치했습니다.", "Every component matched the library.") + '</p>';
     }
 
     if (riHost) {
       if (!riS || !riS.components_with_ri) {
         riHost.innerHTML = "";
       } else if (!riS.checked) {
-        riHost.innerHTML = '<h4>RI 교차 검증</h4><p class="tiny-note">RI 값은 있지만 매칭된 성분이 없어 판정하지 않았습니다.</p>';
+        riHost.innerHTML = '<h4>' + T("RI 교차 검증", "RI cross-check") + '</h4><p class="tiny-note">' + T("RI 값은 있지만 매칭된 성분이 없어 판정하지 않았습니다.", "RI values are present, but no component matched, so nothing was judged.") + '</p>';
       } else {
         var c0 = riS.counts;
-        riHost.innerHTML = '<h4>RI 교차 검증 <span class="tag-evidence">유도</span></h4>' +
-          '<p class="ri-meta"><b>' + esc(riS.column_label_ko) + '</b> · 문헌 평균값 ' +
-          '±' + fmt(riS.thresholds.verified_max, 0) + ' 일치 / ±' + fmt(riS.thresholds.caution_max, 0) +
-          ' 주의 / 그 외 불일치 — 확인 ' + fmt(riS.checked) + '종</p>' +
+        riHost.innerHTML = '<h4>' + T("RI 교차 검증", "RI cross-check") + ' <span class="tag-evidence">' + T("유도", "derived") + '</span></h4>' +
+          '<p class="ri-meta"><b>' + esc(T(riS.column_label_ko, riS.column === "wax" ? "DB-Wax (polar, polyethylene glycol)" : "DB-5 / HP-5 (non-polar, 5% phenyl methyl silicone)")) + '</b> · ' + T("문헌 평균값 ", "literature average ") +
+          '±' + fmt(riS.thresholds.verified_max, 0) + T(' 일치 / ±', ' verified / ±') + fmt(riS.thresholds.caution_max, 0) +
+          T(' 주의 / 그 외 불일치 — 확인 ', ' caution / otherwise mismatch — checked ') + fmt(riS.checked) + T('종', ' compound(s)') + '</p>' +
           '<div class="ri-counts">' +
-          [['일치', c0.verified, 'verified'], ['주의', c0.caution, 'caution'],
-           ['불일치', c0.mismatch, 'mismatch'], ['문헌값 없음', c0.no_ref, 'no_ref']].map(function (x) {
+          [[T("일치", "Verified"), c0.verified, 'verified'], [T("주의", "Caution"), c0.caution, 'caution'],
+           [T("불일치", "Mismatch"), c0.mismatch, 'mismatch'], [T("문헌값 없음", "No reference"), c0.no_ref, 'no_ref']].map(function (x) {
             return '<div class="ri-count ' + x[2] + '"><span class="k">' + esc(x[0]) + '</span><span class="v">' +
-              fmt(x[1]) + '종</span></div>';
+              fmt(x[1]) + T('종', '') + '</span></div>';
           }).join("") + "</div>" +
-          (riS.candidate_peaks ? '<p class="ri-meta">RI ±' + fmt(riS.window, 0) + ' 이내 후보를 제시한 미동정 피크: <b>' +
-            fmt(riS.candidate_peaks) + '종</b> (후보 ' + fmt(riS.candidates_offered) + '개, 자동 채택 없음)</p>' : "") +
-          '<p class="tiny-note">' + esc(riS.boundary_ko) + '</p>' +
+          (riS.candidate_peaks ? '<p class="ri-meta">' + (isEn()
+            ? "Unidentified peaks given candidates within ±" + fmt(riS.window, 0) + ": <b>" + fmt(riS.candidate_peaks) +
+              " peak(s)</b> (" + fmt(riS.candidates_offered) + " candidates offered, none auto-adopted)</p>"
+            : "RI ±" + fmt(riS.window, 0) + " 이내 후보를 제시한 미동정 피크: <b>" + fmt(riS.candidate_peaks) +
+              "종</b> (후보 " + fmt(riS.candidates_offered) + "개, 자동 채택 없음)</p>") : "") +
+          '<p class="tiny-note">' + esc(T(riS.boundary_ko, "A retention index is not an identification: RI shifts with column, film thickness, temperature programme, carrier gas and flow, and literature values scatter by about ±10–30. Matching is supporting evidence only and is never used to replace a library match.")) + '</p>' +
           '<p class="tiny-note mono">' + esc(riS.source || "") + (riS.doi ? " · doi:" + esc(riS.doi) : "") + "</p>";
       }
     }
 
     if (famHost) {
-      famHost.innerHTML = res.formula ? "<h4>향조 벡터 (휴리스틱 가중합)</h4>" + res.composition.families.slice(0, 8).map(function (f) {
-        return '<div class="fam-row"><span class="fam-name">' + esc(f.label) + "</span>" +
+      famHost.innerHTML = res.formula ? "<h4>" + T("향조 벡터 (휴리스틱 가중합)", "Odour-family vector (heuristic weighted sum)") + "</h4>" + res.composition.families.slice(0, 8).map(function (f) {
+        return '<div class="fam-row"><span class="fam-name">' + esc(T(f.label, FAM_EN[f.id] || f.label)) + "</span>" +
           '<span class="fam-track"><span class="fam-fill" style="width:' + Math.min(100, f.relative) + '%;background:' + (FAM_COLOR[f.id] || "#8B6F3E") + '"></span></span>' +
           '<span class="fam-val">' + fmt(f.relative, 1) + "%</span></div>";
       }).join("") : "";
@@ -2579,10 +3223,10 @@
 
     if (noteHost) {
       noteHost.innerHTML = res.formula
-        ? "<h4>노트 분포 · 평균 휘발성 " + fmt(res.composition.volatility, 3) + "</h4>" +
+        ? "<h4>" + T("노트 분포 · 평균 휘발성 ", "Note distribution · mean volatility ") + fmt(res.composition.volatility, 3) + "</h4>" +
           NOTES.map(function (n) {
             var v = res.composition.notes[n.id] || 0;
-            return '<div class="fam-row"><span class="fam-name">' + esc(n.label) + "</span>" +
+            return '<div class="fam-row"><span class="fam-name">' + esc(noteLabel(n.id)) + "</span>" +
               '<span class="fam-track"><span class="fam-fill" style="width:' + Math.min(100, v) + '%;background:var(--ink)"></span></span>' +
               '<span class="fam-val">' + fmt(v, 1) + "%</span></div>";
           }).join("")
@@ -2592,15 +3236,15 @@
     if (safety) {
       if (!res.formula) {
         safety.className = "safety";
-        safety.innerHTML = "<h4>안전 게이트</h4><ul>" + res.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
+        safety.innerHTML = "<h4>" + T("안전 게이트", "Safety gate") + "</h4><ul>" + res.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
       } else {
         var f = res.formula, d = res.diagnosis;
         safety.className = "safety" + (f.status === "ok" ? " clean" : "");
-        safety.innerHTML = "<h4>안전 판정 · " + statusKo(f.status) + " <span class=\"tag-heuristic\">휴리스틱</span></h4>" +
-          '<p style="margin-bottom:8px">' + esc(f.pt.name_ko) + " " + fmt(f.vol) + " mL · 부향률 " + fmt(f.load) +
-          "% (완성품 " + fmt(f.finishedLoad, 2) + "% w/w) · 최대 상한 사용률 " + fmt(d.tight.length ? Math.max.apply(null, d.tight.map(function (t) { return t.ratio; })) * 100 : (1 - d.headroom / 100) * 100, 0) +
-          "% · 여유 " + fmt(d.headroom, 1) + "%</p>" +
-          (f.allergens.length ? '<p style="margin-bottom:8px">라벨 표시 대상 알레르겐: <b>' + esc(f.allergens.join(", ")) + "</b></p>" : "") +
+        safety.innerHTML = "<h4>" + T("안전 판정 · ", "Safety verdict · ") + statusKo(f.status) + " <span class=\"tag-heuristic\">" + T("휴리스틱", "Heuristic") + "</span></h4>" +
+          '<p style="margin-bottom:8px">' + esc(prodName(f.pt)) + " " + fmt(f.vol) + " mL · " + T("부향률 ", "load ") + fmt(f.load) +
+          T("% (완성품 ", "% (finished ") + fmt(f.finishedLoad, 2) + T("% w/w) · 최대 상한 사용률 ", "% w/w) · max ceiling used ") + fmt(d.tight.length ? Math.max.apply(null, d.tight.map(function (t) { return t.ratio; })) * 100 : (1 - d.headroom / 100) * 100, 0) +
+          T("% · 여유 ", "% · headroom ") + fmt(d.headroom, 1) + "%</p>" +
+          (f.allergens.length ? '<p style="margin-bottom:8px">' + T("라벨 표시 대상 알레르겐: ", "Declarable allergens: ") + "<b>" + esc(f.allergens.join(", ")) + "</b></p>" : "") +
           "<ul>" + res.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") +
           d.suggestions.map(function (s) { return '<li class="suggestion">→ ' + esc(s) + "</li>"; }).join("") + "</ul>";
       }
@@ -2860,6 +3504,11 @@
 
   /* ================================================================== init */
   function init() {
+    try { if (localStorage.getItem(LANG_KEY) === "en") state.lang = "en"; } catch (e) { /* private mode */ }
+    applyStaticLanguage();
+    $$(".lang-opt").forEach(function (b) {
+      b.addEventListener("click", function () { setLang(b.getAttribute("data-lang")); });
+    });
     $$("[data-version]").forEach(function (el) { el.textContent = D.meta.version; });
     $$("[data-count]").forEach(function (el) {
       var k = el.getAttribute("data-count");
@@ -3008,11 +3657,38 @@
     renderCompareControls();
     renderPresets();
     renderSavedAccords();
+    renderVersions();
     on(byId("studio-save-accord"), "click", saveNamedAccord);
     on(byId("studio-load-accord"), "click", loadNamedAccord);
     on(byId("studio-delete-accord"), "click", deleteNamedAccord);
     on(byId("studio-accord-name"), "keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); saveNamedAccord(); }
+    });
+    on(byId("version-accord"), "change", function (e) {
+      VERSIONS.accordId = e.target.value || null;
+      VERSIONS.diff = null;
+      VERSIONS.message = "";
+      renderVersions();
+    });
+    on(byId("studio-history-export"), "click", exportHistoryBundle);
+    on(byId("studio-history-import-btn"), "click", function () {
+      var fi = byId("studio-history-import");
+      if (fi) fi.click();
+    });
+    on(byId("studio-history-import"), "change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          importHistoryBundle(JSON.parse(String(reader.result || "")));
+        } catch (err) {
+          VERSIONS.message = T("불러오지 못했습니다: ", "Import failed: ") + String(err && err.message ? err.message : err);
+          renderVersions();
+        }
+      };
+      reader.readAsText(file, "utf-8");
+      e.target.value = "";
     });
     renderIdControls();
     renderIdResults();
@@ -3072,7 +3748,20 @@
     riVerify: riVerify,
     riCandidates: riCandidates,
     loadPreset: loadPreset,
-    savedAccords: savedAccords
+    savedAccords: savedAccords,
+    // v0.5.0 — accord versions & language
+    loadHistories: loadHistories,
+    writeHistories: writeHistories,
+    computeSnapshot: computeSnapshot,
+    diffSnapshots: diffSnapshots,
+    saveNamedAccord: saveNamedAccord,
+    renderVersions: renderVersions,
+    restoreVersion: restoreVersion,
+    onVersionAction: onVersionAction,
+    exportHistoryBundle: exportHistoryBundle,
+    importHistoryBundle: importHistoryBundle,
+    setLang: setLang,
+    applyStaticLanguage: applyStaticLanguage
   };
 
   if (document.readyState === "loading") {

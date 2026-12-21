@@ -57,12 +57,12 @@ def test_library_tables():
 # ------------------------------------------------------------------ v0.2.0 reports
 def test_json_bundle_declares_its_schema(sample_formula):
     data = json.loads(exporter.formula_to_json(sample_formula))
-    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.4.0"
-    assert data["meta"]["schema_version"] == "0.4.0"
-    assert data["meta"]["version"] == "0.4.0"
+    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.5.0"
+    assert data["meta"]["schema_version"] == "0.5.0"
+    assert data["meta"]["version"] == "0.5.0"
     # the methodology travels with the numbers
     methodology = data["methodology"]
-    assert methodology["schema_version"] == "0.4.0"
+    assert methodology["schema_version"] == "0.5.0"
     assert len(methodology["indicators"]) >= 12
     assert {k["id"] for k in methodology["kinds"]} == {"measured", "derived", "heuristic"}
 
@@ -70,7 +70,7 @@ def test_json_bundle_declares_its_schema(sample_formula):
 def test_json_can_omit_the_methodology_for_size(sample_formula):
     lean = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
     assert "methodology" not in lean
-    assert lean["schema_version"] == "0.4.0"
+    assert lean["schema_version"] == "0.5.0"
     assert lean["formula"]["product_type"] == "edp"
 
 
@@ -94,7 +94,7 @@ def test_markdown_report_has_every_section(sample_formula):
                     "## 7. 재현"):
         assert heading in text, heading
     assert "리날룰" in text
-    assert "schema `0.4.0`" in text
+    assert "schema `0.5.0`" in text
     assert "python -m olfactra_core formulate" in text
     assert "FEI · HEL" in text
     # the property profile is present and labelled as derived
@@ -229,9 +229,9 @@ def test_gcms_xlsx_without_ri_keeps_the_sheet(tmp_path):
 
 def test_json_schema_is_0_4_0_everywhere():
     from olfactra_core import compare, gcms, provenance
-    assert exporter.SCHEMA_VERSION == "0.4.0"
-    assert gcms.SCHEMA_VERSION == "0.4.0"
-    assert provenance.as_dict()["schema_version"] == "0.4.0"
+    assert exporter.SCHEMA_VERSION == "0.5.0"
+    assert gcms.SCHEMA_VERSION == "0.5.0"
+    assert provenance.as_dict()["schema_version"] == "0.5.0"
     a = __import__("olfactra_core").studio.formulate("edp", 50, 20, {"linalool": 60, "cedrol": 40})
     b = __import__("olfactra_core").studio.formulate("edt", 50, 10, {"limonene": 60, "cedrol": 40})
-    assert compare.compare_formulas(a, b).as_dict()["schema_version"] == "0.4.0"
+    assert compare.compare_formulas(a, b).as_dict()["schema_version"] == "0.5.0"

@@ -1,7 +1,7 @@
 # dataset: 편백(Chamaecyparis obtusa) 잎 정유 — 예시 조성
 # note: OLFACTRA 재현용 예시입니다. 편백 정유의 대표적인 공개 조성 범위를 참고해 만든 값이며, 특정 시료의 실측값이 아닙니다.
 # note: 성분명·CAS·CID는 공개 화학 레코드 기준이고, 조성은 형식 재현을 위한 예시값입니다.
-# note: RI 열은 형식 재현용 예시입니다 — 문헌(Babushok et al. 2011)의 DB-5 평균값을 정수로 반올림해 넣었고, 특정 시료의 실측 RI가 아닙니다. 라이브러리에 없는 성분(Elemol·alpha-Cadinol·alpha-Muurolol·gamma-Terpinene)은 문헌값을 그대로 적어 미매칭 피크의 RI 후보 표시를 시험할 수 있게 했습니다. Hinokitiol은 공개 기준표에 RI가 없어 비워 두었습니다.
+# note: RI 열은 형식 재현용 예시입니다 — 문헌(Babushok et al. 2011)의 DB-5 평균값을 정수로 반올림해 넣었고, 특정 시료의 실측 RI가 아닙니다. v0.5.0에서 라이브러리에 추가된 gamma-Terpinene·alpha-Cadinol·alpha-Muurolol은 이제 이름으로 매칭되며 RI가 검증됩니다. 라이브러리에 없는 Elemol은 문헌값(1549)을 그대로 적어 미매칭 피크의 RI 후보 표시를 시험할 수 있게 했습니다. Hinokitiol은 공개 기준표에 RI가 없어 비워 두었습니다.
 # units: area %
 Compound,CAS,PubChem CID,RT (min),RI (DB-5),Area %
 alpha-Pinene,80-56-8,6654,6.42,936,36.00

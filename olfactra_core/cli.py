@@ -370,7 +370,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--space", choices=sorted(recommender.SPACES))
     f.add_argument("--style", choices=sorted(recommender.STYLES))
     f.add_argument("--out", default=None, help="recipe.csv | .json | .xlsx | .md")
-    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.4.0)")
+    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.5.0)")
     f.add_argument("--md", action="store_true", help="print the Markdown report")
     f.set_defaults(func=cmd_formulate)
 
@@ -396,7 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--volume", type=float, default=50.0)
     g.add_argument("--load", type=float, default=None)
     g.add_argument("--name", default=None, help="시료 이름")
-    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.4.0)")
+    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.5.0)")
     g.add_argument("--md", action="store_true", help="Markdown 보고서")
     g.add_argument("--studio", action="store_true", help="매칭 조성을 STUDIO 배합표로 출력")
     g.add_argument("--column", default="db5", choices=sorted(retention.COLUMN_ORDER),

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from olfactra_core import (
     __version__, atlas, compare, descriptors, exporter, gcms, molecule, provenance, recommender,
-    retention, studio,
+    retention, studio, versions,
 )
 
 app = FastAPI(
@@ -84,6 +84,29 @@ class FormulateRequest(BaseModel):
     )
 
 
+class SnapshotRequest(BaseModel):
+    """One accord snapshot for the version history (0.5.0)."""
+
+    accord: dict[str, float] = Field(
+        default_factory=lambda: {"linalool": 40, "geraniol": 30, "cedrol": 30},
+        description="molecule_id -> share of the concentrate (%)",
+    )
+    product_type: str = Field("edp", description="product type id (edp, reed_diffuser, …)")
+    volume_ml: float = Field(50.0, gt=0, le=5000)
+    load_pct: float | None = Field(None, gt=0, le=100)
+    name: str = Field("", description="accord name")
+    memo: str = Field("", description="free-text memo")
+    tags: list[str] = Field(default_factory=list)
+    version: int = Field(1, ge=1)
+
+
+class VersionDiffRequest(BaseModel):
+    """Two snapshots to compare (before → after)."""
+
+    before: dict[str, Any]
+    after: dict[str, Any]
+
+
 class ScenariosRequest(BaseModel):
     """One composition judged on every exposure route OLFACTRA models."""
 
@@ -114,6 +137,7 @@ def health() -> dict[str, Any]:
         "features": [
             "atlas", "molecule", "recommend", "formulate", "compare",
             "gcms_match", "gcms_ri_verification", "gcms_ri_candidates", "multi_scenario",
+            "accord_versions", "version_diff",
         ],
         "ri_reference": {
             "source": retention.SOURCE_LABEL,
@@ -378,6 +402,27 @@ def evaluate_scenarios(req: ScenariosRequest) -> dict[str, Any]:
 def ri_reference() -> dict[str, Any]:
     """The literature retention-index table, its columns, thresholds and boundary."""
     return retention.as_dict()
+
+
+@app.post("/api/versions/snapshot")
+def version_snapshot(req: SnapshotRequest) -> dict[str, Any]:
+    """One accord snapshot (inputs + headline numbers) for the version history."""
+    try:
+        return versions.make_snapshot(
+            req.accord, req.product_type, req.volume_ml, req.load_pct,
+            name=req.name, memo=req.memo, tags=req.tags, version=req.version,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/versions/diff")
+def version_diff(req: VersionDiffRequest) -> dict[str, Any]:
+    """Arithmetic difference between two snapshots (after − before)."""
+    try:
+        return versions.diff_snapshots(req.before, req.after)
+    except (KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/library.csv", response_class=PlainTextResponse)

@@ -1,6 +1,6 @@
 {
  "schema_version": "0.2.0",
- "generated": "2026-11-23",
+ "generated": "2026-12-21",
  "source": "computed from the public SMILES of each PubChem CID, locally",
  "tool": "RDKit 2026.09.2",
  "methods": {
@@ -395,6 +395,96 @@
    "tpsa": 46.53,
    "hbd": 1,
    "hba": 3,
+   "rotb": 1
+  },
+  "camphene": {
+   "cid": 6616,
+   "smiles": "CC1(C2CCC(C2)C1=C)C",
+   "logp": 3.0,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 0
+  },
+  "3-carene": {
+   "cid": 26049,
+   "smiles": "CC1=CCC2C(C1)C2(C)C",
+   "logp": 3.0,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 0
+  },
+  "terpinolene": {
+   "cid": 11463,
+   "smiles": "CC1=CCC(=C(C)C)CC1",
+   "logp": 3.45,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 0
+  },
+  "gamma-terpinene": {
+   "cid": 7461,
+   "smiles": "CC1=CCC(=CC1)C(C)C",
+   "logp": 3.31,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 1
+  },
+  "alpha-thujene": {
+   "cid": 17868,
+   "smiles": "CC1=CCC2(C1C2)C(C)C",
+   "logp": 3.0,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 1
+  },
+  "borneol": {
+   "cid": 64685,
+   "smiles": "CC1(C2CCC1(C(C2)O)C)C",
+   "logp": 2.19,
+   "tpsa": 20.23,
+   "hbd": 1,
+   "hba": 1,
+   "rotb": 0
+  },
+  "alpha-cadinol": {
+   "cid": 10398656,
+   "smiles": "CC1=CC2C(CCC(C2CC1)(C)O)C(C)C",
+   "logp": 3.78,
+   "tpsa": 20.23,
+   "hbd": 1,
+   "hba": 1,
+   "rotb": 1
+  },
+  "alpha-muurolol": {
+   "cid": 3084311,
+   "smiles": "CC1=CC2C(CCC(C2CC1)(C)O)C(C)C",
+   "logp": 3.78,
+   "tpsa": 20.23,
+   "hbd": 1,
+   "hba": 1,
+   "rotb": 1
+  },
+  "alpha-phellandrene": {
+   "cid": 7460,
+   "smiles": "CC1=CCC(C=C1)C(C)C",
+   "logp": 3.16,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
+   "rotb": 1
+  },
+  "beta-phellandrene": {
+   "cid": 11142,
+   "smiles": "CC(C)C1CCC(=C)C=C1",
+   "logp": 3.16,
+   "tpsa": 0.0,
+   "hbd": 0,
+   "hba": 0,
    "rotb": 1
   }
  }

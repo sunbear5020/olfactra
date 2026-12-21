@@ -4,7 +4,7 @@
 **FEI · HEL Lab, Gyeongsang National University**, released under the MIT License.
 `Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University`.
 
-**Version 0.4.0** — JSON schema `0.4.0`. This release adds a literature
+**Version 0.5.0** — JSON schema `0.5.0`. This release adds accord snapshots with a numbered version history (v1, v2, …) and version-to-version diffs (material share Δ, note pyramid Δ, safety headroom Δ, max load Δ, property Δ, three-route scenario Δ), a KR/EN language toggle in the browser workbench, and ten literature-verified forest / essential-oil constituents (camphene, 3-carene, terpinolene, γ-terpinene, α-thujene, borneol, α-cadinol, α-muurolol, α-phellandrene, β-phellandrene) with their Babushok et al. (2011) Table 1 retention indices. Version 0.4.0 added a literature
 retention-index (RI) cross-check with candidate molecules for unidentified GC-MS
 peaks, and a three-scenario (skin leave-on · ambient diffusing · forest scent
 card) evaluation of one concentrate.
@@ -23,7 +23,7 @@ OLFACTRA was built from **public** chemistry, botany and history sources only:
 | Odour perception data | **Pyrfume Data** (MIT) extract of Keller & Vosshall 2016, Dravnieks 1985 and Mainland et al. 2015, matched by PubChem CID | no re-typed or estimated values; materials without a measurement are marked as unmeasured |
 | Odour description | public odour descriptions and published essential-oil composition literature | no commercial fragrance-oil GC-MS reports, no branded formula cards |
 | GC-MS input (0.3.0) | **the user's own** chromatogram composition table (CSV/TSV/JSON), matched to the public molecule library | no vendor GC-MS report, retention-index library or NIST spectrum is bundled or redistributed; no commercial identification software is called |
-| Retention-index reference (0.4.0) | **published average RI values** from Babushok, Linstrom & Zenkevich (2011), *J. Phys. Chem. Ref. Data* 40, 043101 (NIST, public reference data), for the 43 library molecules | only the per-compound averages (DB-5/HP-5 5 % phenyl and DB-Wax/PEG column classes) are stored, with the DOI; no proprietary library, no retention-time table, no vendor database is reproduced |
+| Retention-index reference (0.4.0 / 0.5.0) | **published average RI values** from Babushok, Linstrom & Zenkevich (2011), *J. Phys. Chem. Ref. Data* 40, 043101 (NIST, public reference data), for the 53 library molecules (10 forest constituents added in 0.5.0 from their own Table 1 rows) | only the per-compound averages (DB-5/HP-5 5 % phenyl and DB-Wax/PEG column classes) are stored, with the DOI; no proprietary library, no retention-time table, no vendor database is reproduced |
 | History (ATLAS) | public-domain ancient texts, museum/herbarium records, open-access papers | no modern translation text reproduced beyond short factual reference |
 | Formulation logic | own implementation of dilution arithmetic and note balance | no IFF/IFRA/Givaudan/Firmenich proprietary formula or software |
 | Structures (web) | SVG drawn from the public SMILES, generated locally | no vendor images, logos, or screenshots |
@@ -121,7 +121,7 @@ Pyrfume itself is described in Hamel et al. (2024), *Pyrfume: a window to the
 collective intelligence of smell*, Scientific Data,
 doi:[10.1038/s41597-024-04051-z](https://doi.org/10.1038/s41597-024-04051-z).
 
-**Coverage, stated plainly.** Of the 43 molecules in this library, **23 have at
+**Coverage, stated plainly.** Of the 53 molecules in this library, **23 have at
 least one measured value** in the bundle — 18 in Keller 2016, 14 in Dravnieks
 1985 and 8 in Mainland 2015 (a molecule can appear in more than one). The other
 20 (most of the sesquiterpenes, muscone, cis-jasmone, hinokitiol, …) are **not**
@@ -225,7 +225,7 @@ rounded to integers for format testing.
 The RI reference table holds, per library molecule, the **average retention index**
 reported by Babushok, Linstrom & Zenkevich (2011) on two column classes:
 5 % phenyl methyl-silicone (DB-5, HP-5, SE-54) and polyethylene glycol (DB-Wax,
-HP-Innowax, CP-Wax 52 CB). Six of the 43 molecules have no entry in that
+HP-Innowax, CP-Wax 52 CB). Six of the 53 molecules have no entry in that
 compilation (α-santalol, citral — a geranial/neral mixture —, coumarin, hinokitiol,
 methyl anthranilate, muscone) and are left as *문헌값 없음* / `no_ref` rather than
 estimated.
@@ -253,7 +253,7 @@ What the cross-check does and does not mean:
 
 If you use OLFACTRA in research, teaching or a product, please cite:
 
-> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.4.0)*.
+> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.5.0)*.
 > Gyeongsang National University. https://github.com/sunbear5020/olfactra (MIT)
 
 The bundled odour-perception data must be cited through its own sources as well

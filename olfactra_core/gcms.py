@@ -147,6 +147,29 @@ SYNONYMS: dict[str, tuple[str, str]] = {
     "7 methyl 3 methylene 1 6 octadiene": ("myrcene", ""),
     "terpinene alpha": ("alpha-terpinene", ""),
     "alpha terpinene": ("alpha-terpinene", ""),
+    "terpinene gamma": ("gamma-terpinene", ""),
+    "gamma terpinene": ("gamma-terpinene", ""),
+    "g terpinene": ("gamma-terpinene", ""),
+    "camphene": ("camphene", ""),
+    "dl camphene": ("camphene", "거울상·라세미 이름(dl-)은 같은 분자로 셉니다"),
+    "3 carene": ("3-carene", ""),
+    "delta 3 carene": ("3-carene", "문헌의 3-carene은 δ-3-카렌(CAS 13466-78-9)입니다"),
+    "terpinolene": ("terpinolene", ""),
+    "alpha thujene": ("alpha-thujene", ""),
+    "a thujene": ("alpha-thujene", ""),
+    "thujene": ("alpha-thujene", "정유 크로마토그램의 thujene은 α-투젠으로 봅니다"),
+    "borneol": ("borneol", ""),
+    "dl borneol": ("borneol", "거울상·라세미 이름(dl-)은 같은 분자로 셉니다"),
+    "endo borneol": ("borneol", ""),
+    "l borneol": ("borneol", ""),
+    "alpha cadinol": ("alpha-cadinol", ""),
+    "a cadinol": ("alpha-cadinol", ""),
+    "alpha muurolol": ("alpha-muurolol", ""),
+    "a muurolol": ("alpha-muurolol", ""),
+    "alpha phellandrene": ("alpha-phellandrene", ""),
+    "a phellandrene": ("alpha-phellandrene", ""),
+    "beta phellandrene": ("beta-phellandrene", ""),
+    "b phellandrene": ("beta-phellandrene", ""),
     "sabinene": ("sabinene", ""),
     "linalool": ("linalool", ""),
     "linalol": ("linalool", ""),
@@ -860,7 +883,7 @@ class GcmsAnalysis:
 
 
 #: document shape of the GC-MS bundle
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 
 #: minimum matched-area share before the reconstruction is called "partial"
 PARTIAL_COVERAGE_PCT = 50.0

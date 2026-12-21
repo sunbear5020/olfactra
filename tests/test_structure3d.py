@@ -22,7 +22,7 @@ def conformers():
 
 
 def test_every_library_molecule_has_a_conformer(conformers):
-    assert len(conformers) == len(molecule.MOLECULES) == 43
+    assert len(conformers) == len(molecule.MOLECULES) == 53
     for mid, conf in conformers.items():
         assert conf["atoms"], mid
         assert conf["bonds"], mid
@@ -115,7 +115,7 @@ def poses(conformers):
 
 
 def test_every_molecule_has_a_pose_in_every_receptor(poses, conformers):
-    assert len(poses) == 4 * len(conformers) == 172
+    assert len(poses) == 4 * len(conformers) == 212
     for (rid, mid), pose in poses.items():
         assert 0 <= pose["fit"] <= 100, (rid, mid)
         assert len(pose["interactions"]) <= 8

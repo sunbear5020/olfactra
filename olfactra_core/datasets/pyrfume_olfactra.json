@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-18",
+ "generated": "2026-12-21",
  "license": {
   "dataset": "Pyrfume Data — MIT License",
   "repository": "https://github.com/pyrfume/pyrfume-data",
@@ -108,7 +108,7 @@
   }
  },
  "coverage": {
-  "library": 43,
+  "library": 53,
   "keller_2016": 18,
   "dravnieks_1985": 14,
   "mainland_2015": 8,
@@ -133,7 +133,17 @@
    "alpha-bisabolol",
    "muscone",
    "cis-jasmone",
-   "hinokitiol"
+   "hinokitiol",
+   "camphene",
+   "3-carene",
+   "terpinolene",
+   "gamma-terpinene",
+   "alpha-thujene",
+   "borneol",
+   "alpha-cadinol",
+   "alpha-muurolol",
+   "alpha-phellandrene",
+   "beta-phellandrene"
   ]
  },
  "molecules": {

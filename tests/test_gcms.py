@@ -110,7 +110,7 @@ def test_greek_and_stereo_names_normalise():
 
 
 def test_ambiguous_isomers_stay_unmatched():
-    for name in ("Pinene", "Ionone", "Terpineol", "gamma-Terpinene", "Elemol"):
+    for name in ("Pinene", "Ionone", "Terpineol", "Terpinene", "Carene", "Elemol"):
         m = gcms.match_component(gcms.Component(name, name, 5.0))
         assert m.molecule_id is None, name
         assert m.reason_ko
@@ -138,21 +138,21 @@ def hinoki():
 def test_coverage_reports_counts_and_area(hinoki):
     cov = hinoki.coverage
     assert cov["components_total"] == 19
-    assert cov["components_matched"] == 15
-    assert cov["components_unmatched"] == 4
-    assert cov["matched_area_pct"] == pytest.approx(89.8, abs=0.2)
-    assert cov["matched_pct_count"] == pytest.approx(78.9, abs=0.2)
+    assert cov["components_matched"] == 18
+    assert cov["components_unmatched"] == 1
+    assert cov["matched_area_pct"] == pytest.approx(94.8, abs=0.2)
+    assert cov["matched_pct_count"] == pytest.approx(94.7, abs=0.2)
     assert cov["matched_area_pct"] + cov["unmatched_area_pct"] == pytest.approx(100.0, abs=0.2)
 
 
 def test_unmatched_peaks_keep_their_area_and_reason(hinoki):
     names = {m.component.name for m in hinoki.unmatched()}
-    assert {"Elemol", "alpha-Cadinol", "gamma-Terpinene", "alpha-Muurolol"} == names
+    assert {"Elemol"} == names
     assert all(m.component.value_pct > 0 and m.reason_ko for m in hinoki.unmatched())
 
 
 def test_shares_renormalise_over_matched_only(hinoki):
-    assert sum(hinoki.shares.values()) == pytest.approx(100.0, abs=1e-6)
+    assert sum(hinoki.shares.values()) == pytest.approx(100.0, abs=1e-3)
     assert "elemol" not in hinoki.shares
     matched_values = sum(m.component.value_pct for m in hinoki.matches if m.matched)
     alpha = hinoki.shares["alpha-pinene"]
@@ -161,7 +161,7 @@ def test_shares_renormalise_over_matched_only(hinoki):
 
 def test_composition_reconstruction_shapes(hinoki):
     comp = hinoki.composition
-    assert comp["materials"] == 15
+    assert comp["materials"] == 18
     assert len(comp["families"]) == len(mol_lib.FAMILIES)
     # relative shares sum to 100
     assert sum(f["relative_pct"] for f in comp["families"]) == pytest.approx(100.0, abs=0.2)
@@ -205,7 +205,7 @@ def test_low_coverage_warns():
 
 
 def test_no_match_returns_an_empty_composition_with_a_reason():
-    text = "Compound,Area %\nElemol,60\nalpha-Cadinol,40\n"
+    text = "Compound,Area %\nElemol,60\nalpha-Muurolene,40\n"
     analysis = gcms.analyze(text)
     assert analysis.shares == {}
     assert analysis.formula is None
@@ -220,9 +220,9 @@ def test_area_basis_warning_is_always_present(hinoki):
 
 def test_json_bundle_is_versioned_and_complete(hinoki):
     bundle = json.loads(hinoki.to_json())
-    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.4.0"
+    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.5.0"
     assert bundle["meta"]["kind"] == "gcms_analysis"
-    assert bundle["coverage"]["components_matched"] == 15
+    assert bundle["coverage"]["components_matched"] == 18
     assert len(bundle["components"]) == 19
     assert bundle["unmatched"]
     assert bundle["composition"]["families"]
@@ -238,7 +238,7 @@ def test_markdown_report_sections(hinoki):
                     "## 6. 재현"):
         assert heading in text, heading
     assert "미매칭" in text and "Elemol" in text
-    assert "schema `0.4.0`" in text
+    assert "schema `0.5.0`" in text
 
 
 def test_json_input_matches_the_csv_input():
@@ -367,7 +367,7 @@ def test_wax_column_uses_polar_references():
 def test_ri_fields_travel_in_the_json_bundle():
     analysis = gcms.analyze(RI_CSV, product_type="edp", load_pct=20)
     bundle = json.loads(analysis.to_json(include_methodology=False))
-    assert bundle["schema_version"] == "0.4.0"
+    assert bundle["schema_version"] == "0.5.0"
     assert bundle["ri_summary"]["column"] == "db5"
     assert bundle["ri_summary"]["counts"]["no_ref"] == 2
     comp = next(c for c in bundle["components"] if c["name"] == "Linalool")

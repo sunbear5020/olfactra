@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OLFACTRA — The Intelligence of Scent · FEI · HEL Lab</title>
-<meta name="description" content="OLFACTRA v0.4.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), GC-MS 조성표를 분자 라이브러리에 매칭하고 머무름 지수(RI)로 동정을 교차 검증하며(GCMS), 같은 조성을 피부·공간·시향 세 노선으로 일괄 평가하고, 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
+<meta name="description" content="OLFACTRA v0.5.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), 아코드 버전을 쌓고 이전 버전과의 차이를 비교하며, GC-MS 조성표를 분자 라이브러리에 매칭하고 머무름 지수(RI)로 동정을 교차 검증하며(GCMS), 같은 조성을 피부·공간·시향 세 노선으로 일괄 평가하고, 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
 <meta name="theme-color" content="#FAF9F5">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OLFACTRA — The Intelligence of Scent">
-<meta property="og:description" content="공개 데이터 기반 향 추천 · 배합 계산 · GC-MS 조성 분석 · 향의 역사 · 분자 탐색. 100% 브라우저 실행, MIT 오픈소스.">
+<meta property="og:description" content="공개 데이터 기반 향 추천 · 배합 계산 · 아코드 버전 관리 · GC-MS 조성 분석 · 향의 역사 · 분자 탐색. 100% 브라우저 실행, MIT 오픈소스.">
 <meta property="og:url" content="https://sunbear5020.github.io/olfactra/">
 <meta property="og:locale" content="ko_KR">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141413'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11Z' fill='none' stroke='%23FAF9F5' stroke-width='1.4'/%3E%3Ccircle cx='16' cy='16' r='3.1' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
 
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="#top" aria-label="OLFACTRA 홈">
+    <a class="brand" href="#top" aria-label="OLFACTRA 홈" data-en-aria-label="OLFACTRA home">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none">
           <path d="M14 2.6 24.4 8.6v11.2L14 25.8 3.6 19.8V8.6Z" stroke="#141413" stroke-width="1.4"/>
@@ -36,7 +36,7 @@
         <span class="brand-sub">The Intelligence of Scent · HEL Lab</span>
       </span>
     </a>
-    <nav class="nav" id="nav" aria-label="주요 모듈">
+    <nav class="nav" id="nav" aria-label="주요 모듈" data-en-aria-label="Main modules">
       <button type="button" class="nav-btn is-active" data-tab="id">ID</button>
       <button type="button" class="nav-btn" data-tab="studio">STUDIO</button>
       <button type="button" class="nav-btn" data-tab="gcms">GCMS</button>
@@ -44,7 +44,12 @@
       <button type="button" class="nav-btn" data-tab="molecule">MOLECULE</button>
       <button type="button" class="nav-btn" data-tab="method">METHOD</button>
     </nav>
-    <span class="header-pill"><b>MIT</b> · v<span data-version>0.4.0</span> Core</span>
+    <div class="lang-toggle" role="group" aria-label="언어 선택 / Language">
+      <button type="button" class="lang-opt is-active" data-lang="ko" aria-pressed="true">KR</button>
+      <span class="lang-sep" aria-hidden="true">|</span>
+      <button type="button" class="lang-opt" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+    <span class="header-pill"><b>MIT</b> · v<span data-version>0.5.0</span> Core</span>
   </div>
 </header>
 
@@ -53,8 +58,8 @@
   <section class="hero">
     <div class="wrap">
       <p class="eyebrow">Clean-room · public data · open source</p>
-      <h1>향을 데이터로 읽고,<br>배합으로 <em>확인합니다.</em></h1>
-      <p class="lead">
+      <h1 data-en="Read scent as data,<br>confirm it as a <em>blend.</em>">향을 데이터로 읽고,<br>배합으로 <em>확인합니다.</em></h1>
+      <p class="lead" data-en="OLFACTRA proposes <b>candidate accords</b> from public molecule, plant and history data, and calculates grams and millilitres per material, the finished concentration and the <b>safety ceiling</b>. Load a GC-MS composition table and it shows the <b>match coverage and unmatched peaks</b> as they are, then rebuilds that composition as a blend. It is a tool that supports perfumery and GC-MS validation — it does not predict how a scent will smell. Files are processed <b>only in your browser</b> and are never sent anywhere.">
         OLFACTRA는 공개된 분자·식물·역사 자료로 <b>후보 아코드</b>를 제안하고,
         원료별 g과 mL, 완성품 농도와 <b>안전 상한</b>을 계산합니다.
         GC-MS 조성표를 넣으면 <b>매칭 커버리지와 미매칭 성분</b>을 그대로 보여 주고 그 조성을
@@ -62,12 +67,12 @@
         파일은 <b>브라우저 안에서만</b> 처리되며 어디에도 전송되지 않습니다.
       </p>
       <div class="hero-badges">
-        <span class="badge"><span class="dot"></span>100% 브라우저 실행</span>
-        <span class="badge plain"><span data-count="molecules">43</span>개 공개 분자</span>
-        <span class="badge plain"><span data-count="atlas">22</span>개 향의 기원</span>
-        <span class="badge plain"><span data-count="indicators">22</span>개 지표 출처·경계</span>
-        <span class="badge plain">GC-MS RI 교차 검증</span>
-        <span class="badge plain">클린룸 MIT 라이선스</span>
+        <span class="badge"><span class="dot"></span><span data-en="100% in-browser">100% 브라우저 실행</span></span>
+        <span class="badge plain"><span data-count="molecules">53</span> <span data-en="public molecules">개 공개 분자</span></span>
+        <span class="badge plain"><span data-count="atlas">22</span> <span data-en="scent origins">개 향의 기원</span></span>
+        <span class="badge plain"><span data-count="indicators">24</span> <span data-en="indicators with source &amp; boundary">개 지표 출처·경계</span></span>
+        <span class="badge plain" data-en="GC-MS RI cross-check">GC-MS RI 교차 검증</span>
+        <span class="badge plain" data-en="Clean-room MIT license">클린룸 MIT 라이선스</span>
       </div>
     </div>
   </section>
@@ -77,8 +82,8 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">OLFACTRA ID</span>
-        <h2 id="h-id">맞춤 향 프로필</h2>
-        <p>기분·계절·공간·스타일을 고르면 탑/미들/베이스 구조를 갖춘 아코드 3개를 제안합니다.
+        <h2 id="h-id" data-en="A scent profile for you">맞춤 향 프로필</h2>
+        <p data-en="Pick a mood, season, space and style and OLFACTRA proposes three accords with a top/middle/base structure. It shows why each was chosen and which safety cautions apply.">기분·계절·공간·스타일을 고르면 탑/미들/베이스 구조를 갖춘 아코드 3개를 제안합니다.
           왜 골랐는지, 어떤 안전 주의가 붙는지 함께 보여 줍니다.</p>
       </div>
       <div class="grid">
@@ -86,16 +91,16 @@
           <div class="card-head">
             <span class="card-num">01</span>
             <div>
-              <h3 class="card-title">조건 선택</h3>
-              <p class="card-desc">네 가지 중 원하는 것만 골라도 됩니다.</p>
+              <h3 class="card-title" data-en="Choose conditions">조건 선택</h3>
+              <p class="card-desc" data-en="Pick any of the four — or none.">네 가지 중 원하는 것만 골라도 됩니다.</p>
             </div>
           </div>
           <div class="field-group" id="id-controls"></div>
           <div class="row">
-            <button type="button" class="btn primary" id="id-run">아코드 제안 받기</button>
-            <button type="button" class="btn ghost" id="id-reset">초기화</button>
+            <button type="button" class="btn primary" id="id-run" data-en="Suggest accords">아코드 제안 받기</button>
+            <button type="button" class="btn ghost" id="id-reset" data-en="Reset">초기화</button>
           </div>
-          <p class="hint">점수(FIT)는 <b>요청한 조건에 얼마나 맞는지</b>를 100점 기준으로 나타낸 값이고,
+          <p class="hint" data-en="FIT scores <b>how well an accord matches the requested conditions</b> on a 100-point scale; ties are broken by harmony index. It is not an absolute 'goodness' of a scent.">점수(FIT)는 <b>요청한 조건에 얼마나 맞는지</b>를 100점 기준으로 나타낸 값이고,
             동점일 때는 조화 지수 순으로 정렬합니다. 절대적 '향의 좋음'이 아닙니다.</p>
         </article>
         <div class="span-7">
@@ -110,31 +115,31 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">OLFACTRA STUDIO</span>
-        <h2 id="h-studio">DIY 배합 계산기</h2>
-        <p>제품 유형·총 용량·부향률과 원료 비중을 넣으면 g/mL·완성품 농도·안전 상한 판정과
+        <h2 id="h-studio" data-en="DIY dilution studio">DIY 배합 계산기</h2>
+        <p data-en="Enter a product type, total volume, fragrance load and material shares to get grams / mL, finished concentration, the safety-ceiling verdict, a property profile (mean MW · LogP · TPSA), a <b>top / middle / base note balance diagnosis</b> and a <b>three-route comparison</b> (skin leave-on · ambient diffusing · forest scent card). Load a natural-accord preset or save your own accord as a versioned history in this browser, and export the recipe as CSV, JSON (schema 0.5.0) or a <b>Markdown lab report</b>.">제품 유형·총 용량·부향률과 원료 비중을 넣으면 g/mL·완성품 농도·안전 상한 판정과
           물성 프로파일(평균 분자량·LogP·TPSA), <b>탑·미들·베이스 노트 균형 진단</b>,
           <b>피부·공간 디퓨징·산림 시향 세 노선 비교</b>를 계산합니다.
-          대표 천연 아코드 프리셋을 불러오거나 내 아코드를 브라우저에 저장할 수 있고,
-          레시피는 CSV·JSON(schema 0.4.0)·<b>Markdown 연구 보고서</b>로 저장합니다.</p>
+          대표 천연 아코드 프리셋을 불러오거나 내 아코드를 버전 이력과 함께 브라우저에 저장할 수 있고,
+          레시피는 CSV·JSON(schema 0.5.0)·<b>Markdown 연구 보고서</b>로 저장합니다.</p>
       </div>
       <div class="grid">
         <article class="card span-4">
           <div class="card-head">
             <span class="card-num">02</span>
-            <div><h3 class="card-title">제형 설정</h3>
-              <p class="card-desc">부향률은 <b>완성품 대비 향 농축액</b> 비율입니다.</p></div>
+            <div><h3 class="card-title" data-en="Product setup">제형 설정</h3>
+              <p class="card-desc" data-en="Load is the share of fragrance concentrate in the finished bottle.">부향률은 <b>완성품 대비 향 농축액</b> 비율입니다.</p></div>
           </div>
           <label class="field">
-            <span class="field-label">제품 유형</span>
+            <span class="field-label" data-en="Product type">제품 유형</span>
             <select id="studio-product" class="input"></select>
             <span class="field-note" id="studio-product-note"></span>
           </label>
           <label class="field">
-            <span class="field-label">총 용량 <output id="studio-volume-out">50</output> mL</span>
+            <span class="field-label"><span data-en="Total volume">총 용량</span> <output id="studio-volume-out">50</output> mL</span>
             <input type="range" id="studio-volume" min="10" max="500" step="5" value="50">
           </label>
           <label class="field">
-            <span class="field-label">부향률 <output id="studio-load-out">20</output> %</span>
+            <span class="field-label"><span data-en="Fragrance load">부향률</span> <output id="studio-load-out">20</output> %</span>
             <input type="range" id="studio-load" min="0.5" max="35" step="0.5" value="20">
             <span class="field-note" id="studio-load-note"></span>
           </label>
@@ -142,60 +147,71 @@
           <div class="divider"></div>
 
           <div class="card-head compact">
-            <div><h3 class="card-title">배합 편집</h3>
+            <div><h3 class="card-title" data-en="Blend editor">배합 편집</h3>
               <p class="card-desc" id="studio-source">불러온 아코드: 숲의 호흡</p></div>
           </div>
           <div id="studio-items" class="items"></div>
           <div class="row tight">
-            <select id="studio-add-select" class="input grow" aria-label="원료 추가"></select>
-            <button type="button" class="btn small" id="studio-add">추가</button>
+            <select id="studio-add-select" class="input grow" aria-label="원료 추가" data-en-aria-label="Add material"></select>
+            <button type="button" class="btn small" id="studio-add" data-en="Add">추가</button>
           </div>
           <div class="row tight">
-            <button type="button" class="btn ghost small" id="studio-balance">100%로 정규화</button>
-            <button type="button" class="btn ghost small" id="studio-clear">비우기</button>
+            <button type="button" class="btn ghost small" id="studio-balance" data-en="Normalize to 100%">100%로 정규화</button>
+            <button type="button" class="btn ghost small" id="studio-clear" data-en="Clear">비우기</button>
           </div>
-          <p class="hint">합계가 100%가 아니어도 계산 시 자동 정규화되며, 화면에 원래 합계를 표시합니다.</p>
+          <p class="hint" data-en="Shares are normalized automatically when the total is not 100%; the original total is shown.">합계가 100%가 아니어도 계산 시 자동 정규화되며, 화면에 원래 합계를 표시합니다.</p>
 
           <div class="divider"></div>
 
           <div class="card-head compact">
-            <div><h3 class="card-title">프리셋 · 내 아코드</h3>
-              <p class="card-desc">대표 천연 아코드이거나, 지금 배합에 이름을 붙여 브라우저에 저장하세요.</p></div>
+            <div><h3 class="card-title" data-en="Presets · My accords">프리셋 · 내 아코드</h3>
+              <p class="card-desc" data-en="Load a representative natural accord, or save the current blend with a name. Saving an existing name adds the next version (v2, v3, …).">대표 천연 아코드이거나, 지금 배합에 이름을 붙여 브라우저에 저장하세요. 같은 이름으로 다시 저장하면 다음 버전(v2, v3, …)이 됩니다.</p></div>
           </div>
           <div id="studio-presets" class="preset-row"></div>
           <div class="row tight">
             <input type="text" id="studio-accord-name" class="input grow" maxlength="60"
-              placeholder="아코드 이름 (예: 편백 시향 테스트)" aria-label="저장할 아코드 이름">
-            <button type="button" class="btn small" id="studio-save-accord">저장</button>
+              placeholder="아코드 이름 (예: 편백 시향 테스트)" data-en-placeholder="Accord name (e.g. Hinoki test)" aria-label="저장할 아코드 이름" data-en-aria-label="Accord name to save">
+            <button type="button" class="btn small" id="studio-save-accord" data-en="Save version">저장</button>
           </div>
           <div class="row tight">
-            <select id="studio-saved" class="input grow" aria-label="저장한 아코드"></select>
-            <button type="button" class="btn ghost small" id="studio-load-accord">불러오기</button>
-            <button type="button" class="btn ghost small" id="studio-delete-accord">삭제</button>
+            <input type="text" id="studio-accord-memo" class="input grow" maxlength="120"
+              placeholder="메모 (선택)" data-en-placeholder="Memo (optional)" aria-label="아코드 메모" data-en-aria-label="Accord memo">
+            <input type="text" id="studio-accord-tags" class="input grow" maxlength="80"
+              placeholder="태그 (쉼표로 구분)" data-en-placeholder="Tags (comma-separated)" aria-label="아코드 태그" data-en-aria-label="Accord tags">
           </div>
-          <p class="hint">저장은 이 브라우저(localStorage)에만 되며 서버로 전송되지 않습니다. 최대 40개.</p>
+          <div class="row tight">
+            <select id="studio-saved" class="input grow" aria-label="저장한 아코드" data-en-aria-label="Saved accords"></select>
+            <button type="button" class="btn ghost small" id="studio-load-accord" data-en="Load latest">불러오기</button>
+            <button type="button" class="btn ghost small" id="studio-delete-accord" data-en="Delete">삭제</button>
+          </div>
+          <div class="row tight">
+            <button type="button" class="btn ghost small" id="studio-history-export" data-en="Export bundle (JSON)">아코드 번들 내보내기</button>
+            <button type="button" class="btn ghost small" id="studio-history-import-btn" data-en="Import bundle">아코드 번들 불러오기</button>
+            <input type="file" id="studio-history-import" accept=".json,application/json" hidden>
+          </div>
+          <p class="hint" data-en="Everything is stored only in this browser (localStorage) and never sent to a server. Each accord keeps a version history (v1, v2, …) with name, memo, tags and save time; up to 40 accords.">저장은 이 브라우저(localStorage)에만 되며 서버로 전송되지 않습니다. 아코드마다 이름·메모·태그·버전(v1, v2, …)·저장 시각이 기록되며 최대 40개 아코드까지 보관합니다.</p>
         </article>
 
         <article class="card span-8">
           <div class="card-head">
             <span class="card-num">03</span>
-            <div><h3 class="card-title">계산 결과</h3>
-              <p class="card-desc">판정은 완성품 무게 기준(w/w)이며, 노출 경로 계수를 함께 표시합니다.</p></div>
+            <div><h3 class="card-title" data-en="Calculated result">계산 결과</h3>
+              <p class="card-desc" data-en="The verdict is on a finished-product mass basis (w/w); the exposure-route factor is shown alongside.">판정은 완성품 무게 기준(w/w)이며, 노출 경로 계수를 함께 표시합니다.</p></div>
           </div>
           <div id="studio-summary" class="summary"></div>
           <div id="studio-properties" class="summary props"></div>
           <div class="table-wrap">
             <table class="data-table" id="studio-table">
               <thead>
-                <tr><th>원료</th><th>노트</th><th class="num">비중 %</th><th class="num">mL</th><th class="num">g</th>
-                  <th class="num">완성품 %</th><th class="num">상한 %</th><th>판정</th></tr>
+                <tr><th data-en="Material">원료</th><th data-en="Note">노트</th><th class="num" data-en="Share %">비중 %</th><th class="num">mL</th><th class="num">g</th>
+                  <th class="num" data-en="Finished %">완성품 %</th><th class="num" data-en="Cap %">상한 %</th><th data-en="Verdict">판정</th></tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
           <div class="table-wrap">
             <table class="data-table compact" id="studio-carriers">
-              <thead><tr><th>캐리어</th><th>역할</th><th class="num">비율</th><th class="num">mL</th><th class="num">g</th></tr></thead>
+              <thead><tr><th data-en="Carrier">캐리어</th><th data-en="Role">역할</th><th class="num" data-en="Ratio">비율</th><th class="num">mL</th><th class="num">g</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -203,47 +219,62 @@
           <div id="studio-balance-report" class="balance"></div>
           <div id="studio-scenarios" class="balance scenarios"></div>
           <div class="row">
-            <button type="button" class="btn primary" id="studio-md">Markdown 보고서</button>
-            <button type="button" class="btn" id="studio-json">JSON (0.4.0)</button>
+            <button type="button" class="btn primary" id="studio-md" data-en="Markdown report">Markdown 보고서</button>
+            <button type="button" class="btn" id="studio-json">JSON (0.5.0)</button>
             <button type="button" class="btn" id="studio-csv">CSV</button>
-            <button type="button" class="btn ghost" id="studio-copy">레시피 복사</button>
+            <button type="button" class="btn ghost" id="studio-copy" data-en="Copy recipe">레시피 복사</button>
           </div>
-          <p class="hint">Markdown 보고서에는 계량표·노트 피라미드·물성 프로파일·안전 판정·
+          <p class="hint" data-en="The Markdown report carries the weighing table, note pyramid, property profile, safety verdict, <b>note-balance diagnosis</b>, <b>multi-route comparison</b> and the <b>methodology, sources and boundaries</b>. JSON stores the same content with <span class=&quot;mono&quot;>schema_version: &quot;0.5.0&quot;</span> for machines.">Markdown 보고서에는 계량표·노트 피라미드·물성 프로파일·안전 판정·
             <b>노트 균형 진단</b>·<b>다중 노선 비교</b>와 <b>방법론·출처·경계</b>가 함께 들어갑니다. JSON은
-            <span class="mono">schema_version: "0.4.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
+            <span class="mono">schema_version: "0.5.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
         </article>
       </div>
 
       <article class="card compare-card">
         <div class="card-head">
           <span class="card-num">04</span>
-          <div><h3 class="card-title">배합 비교 · 물성 요약</h3>
-            <p class="card-desc">현재 배합(A)을 다른 아코드·제형(B)과 나란히 놓고 노트 피라미드,
+          <div><h3 class="card-title" data-en="Blend comparison · property summary">배합 비교 · 물성 요약</h3>
+            <p class="card-desc" data-en="Compare the current blend (A) side by side with another accord / product type (B): note pyramid, properties (MW · LogP · TPSA) and safety headroom.">현재 배합(A)을 다른 아코드·제형(B)과 나란히 놓고 노트 피라미드,
               물성(분자량·LogP·TPSA), 안전 여유분(headroom)을 비교합니다.</p></div>
         </div>
         <div class="compare-controls">
-          <label class="field"><span class="field-label">비교 배합 B</span>
+          <label class="field"><span class="field-label" data-en="Comparison accord B">비교 배합 B</span>
             <select id="compare-accord" class="input"></select></label>
-          <label class="field"><span class="field-label">B 제형</span>
+          <label class="field"><span class="field-label" data-en="B product type">B 제형</span>
             <select id="compare-product" class="input"></select></label>
-          <label class="field"><span class="field-label">B 용량 <output id="compare-volume-out">50</output> mL</span>
+          <label class="field"><span class="field-label"><span data-en="B volume">B 용량</span> <output id="compare-volume-out">50</output> mL</span>
             <input type="range" id="compare-volume" min="10" max="500" step="5" value="50"></label>
-          <label class="field"><span class="field-label">B 부향률 <output id="compare-load-out">20</output> %</span>
+          <label class="field"><span class="field-label"><span data-en="B load">B 부향률</span> <output id="compare-load-out">20</output> %</span>
             <input type="range" id="compare-load" min="0.5" max="35" step="0.5" value="20"></label>
         </div>
         <div id="compare-summary" class="compare-summary"></div>
         <div class="table-wrap">
           <table class="data-table compare-table" id="compare-table">
-            <thead><tr><th>지표</th><th class="num">A</th><th class="num">B</th><th class="num">차이</th><th>근거</th></tr></thead>
+            <thead><tr><th data-en="Indicator">지표</th><th class="num">A</th><th class="num">B</th><th class="num" data-en="Difference">차이</th><th data-en="Basis">근거</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
         <div id="compare-notes" class="compare-list"></div>
         <p class="tiny-note" id="compare-boundary"></p>
         <div class="row tight">
-          <button type="button" class="btn ghost small" id="compare-md">비교 보고서(Markdown)</button>
-          <button type="button" class="btn ghost small" id="compare-json">비교 JSON</button>
+          <button type="button" class="btn ghost small" id="compare-md" data-en="Comparison report (Markdown)">비교 보고서(Markdown)</button>
+          <button type="button" class="btn ghost small" id="compare-json" data-en="Comparison JSON">비교 JSON</button>
         </div>
+      </article>
+
+      <article class="card version-card" id="studio-versions-card">
+        <div class="card-head">
+          <span class="card-num">05</span>
+          <div><h3 class="card-title" data-en="Accord version history">아코드 버전 히스토리</h3>
+            <p class="card-desc" data-en="Every saved accord keeps numbered versions (v1, v2, …) with name, memo, tags and the save time. Compare a version with the previous one at once — material share Δ, note pyramid Δ and the three-route safety headroom Δ — then restore, duplicate or delete a version. Bundles export and import as JSON.">이름을 붙여 저장할 때마다 v1, v2, … 버전이 이름·메모·태그·저장 시각과 함께 쌓입니다. 이전 버전과의 원료 비중 Δ·노트 피라미드 Δ·3노선 안전 여유 Δ를 즉시 비교하고, 원하는 버전으로 복원·복제·삭제하며, 아코드 번들을 JSON으로 내보내고 불러올 수 있습니다.</p></div>
+        </div>
+        <div class="version-bar">
+          <label class="field"><span class="field-label" data-en="Accord">아코드</span>
+            <select id="version-accord" class="input"></select></label>
+        </div>
+        <div id="version-list" class="version-list"></div>
+        <div id="version-diff" class="version-diff"></div>
+        <p class="tiny-note" id="version-boundary"></p>
       </article>
     </div>
   </section>
@@ -254,8 +285,8 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">OLFACTRA GCMS</span>
-        <h2 id="h-gcms">GC-MS 조성 분석 · 배합 재구성</h2>
-        <p>GC-MS/GC-FID 조성표(CSV·TSV·JSON)를 넣으면 각 피크를 공개 분자 라이브러리에
+        <h2 id="h-gcms" data-en="GC-MS composition analysis · blend reconstruction">GC-MS 조성 분석 · 배합 재구성</h2>
+        <p data-en="Load a GC-MS / GC-FID composition table (CSV · TSV · JSON) and each peak is matched to the public molecule library in the order <b>CID → CAS → name</b>, reporting <b>match coverage and unmatched components</b> as they are. When an RI (Kováts retention index) column is present, it is <b>cross-checked against literature values</b>, and unidentified peaks get <b>nearby-RI candidates</b> for reference only. The matched composition is rebuilt into odour families, notes and volatility, then passes the <b>safety ceiling gate</b> for the chosen product type. Unmatched peaks are never swapped for a look-alike molecule. Files are processed <b>only in your browser</b>.">GC-MS/GC-FID 조성표(CSV·TSV·JSON)를 넣으면 각 피크를 공개 분자 라이브러리에
           <b>CID → CAS → 이름</b> 순으로 매칭하고, <b>매칭 커버리지와 미매칭 성분</b>을 그대로 보고합니다.
           RI(Kováts 머무름 지수) 열이 있으면 <b>문헌값과 교차 검증</b>하고, 미동정 피크에는
           <b>RI 근접 후보</b>를 참고용으로 제시합니다. 매칭된 조성은 향조·노트·휘발성으로 재구성되고,
@@ -266,52 +297,52 @@
         <article class="card span-4">
           <div class="card-head">
             <span class="card-num">06</span>
-            <div><h3 class="card-title">조성표 입력</h3>
-              <p class="card-desc">데모 프로파일을 불러오거나 내 파일을 올리세요.</p></div>
+            <div><h3 class="card-title" data-en="Composition input">조성표 입력</h3>
+              <p class="card-desc" data-en="Load a demo profile or upload your own file.">데모 프로파일을 불러오거나 내 파일을 올리세요.</p></div>
           </div>
           <label class="field">
-            <span class="field-label">데모 정유 프로파일</span>
+            <span class="field-label" data-en="Demo essential-oil profile">데모 정유 프로파일</span>
             <select id="gcms-demo" class="input"></select>
-            <span class="field-note">형식 재현용 <b>예시 조성</b>입니다 — 특정 시료의 실측값이 아닙니다.</span>
+            <span class="field-note" data-en="These are <b>illustrative compositions</b> for format testing — not measured values of any particular sample.">형식 재현용 <b>예시 조성</b>입니다 — 특정 시료의 실측값이 아닙니다.</span>
           </label>
           <div class="row tight">
-            <button type="button" class="btn small" id="gcms-load-demo">불러오기</button>
-            <button type="button" class="btn ghost small" id="gcms-clear">비우기</button>
+            <button type="button" class="btn small" id="gcms-load-demo" data-en="Load">불러오기</button>
+            <button type="button" class="btn ghost small" id="gcms-clear" data-en="Clear">비우기</button>
           </div>
           <div class="divider"></div>
           <label class="field">
-            <span class="field-label">파일 (CSV · TSV · JSON)</span>
+            <span class="field-label" data-en="File (CSV · TSV · JSON)">파일 (CSV · TSV · JSON)</span>
             <input type="file" id="gcms-file" class="input" accept=".csv,.tsv,.txt,.json,text/csv,application/json">
           </label>
           <label class="field">
-            <span class="field-label">또는 붙여넣기</span>
+            <span class="field-label" data-en="Or paste">또는 붙여넣기</span>
             <textarea id="gcms-text" class="input mono" rows="9" spellcheck="false"
               placeholder="Compound,CAS,Area %&#10;Linalool,78-70-6,33.5&#10;Linalyl acetate,115-95-7,31.2"></textarea>
           </label>
           <label class="field">
-            <span class="field-label">RI 컬럼 상 (입력 RI 해석 기준)</span>
+            <span class="field-label" data-en="RI column class (how a bare RI column is read)">RI 컬럼 상 (입력 RI 해석 기준)</span>
             <select id="gcms-column" class="input">
-              <option value="db5">DB-5 / HP-5 비극성</option>
-              <option value="wax">DB-WAX 극성</option>
+              <option value="db5">DB-5 / HP-5 비극성 (non-polar)</option>
+              <option value="wax">DB-WAX 극성 (polar)</option>
             </select>
-            <span class="field-note"><span class="mono">RI (DB-5)</span>·<span class="mono">RI_DB5</span>·<span class="mono">RI_WAX</span>처럼 컬럼이 적힌 열은 그 컬럼을 따르고, <span class="mono">RI</span>·<span class="mono">Kovats</span>·<span class="mono">LRI</span>만 있으면 이 선택을 따릅니다.</span>
+            <span class="field-note" data-en="A column with an explicit header such as <span class=&quot;mono&quot;>RI (DB-5)</span> · <span class=&quot;mono&quot;>RI_DB5</span> · <span class=&quot;mono&quot;>RI_WAX</span> keeps that column; a bare <span class=&quot;mono&quot;>RI</span> · <span class=&quot;mono&quot;>Kovats</span> · <span class=&quot;mono&quot;>LRI</span> column follows this selector."><span class="mono">RI (DB-5)</span>·<span class="mono">RI_DB5</span>·<span class="mono">RI_WAX</span>처럼 컬럼이 적힌 열은 그 컬럼을 따르고, <span class="mono">RI</span>·<span class="mono">Kovats</span>·<span class="mono">LRI</span>만 있으면 이 선택을 따릅니다.</span>
           </label>
           <label class="field">
-            <span class="field-label">제형 (안전 게이트 기준)</span>
+            <span class="field-label" data-en="Product type (safety gate basis)">제형 (안전 게이트 기준)</span>
             <select id="gcms-product" class="input"></select>
           </label>
           <label class="field">
-            <span class="field-label">부향률 <output id="gcms-load-out">20</output> %</span>
+            <span class="field-label"><span data-en="Fragrance load">부향률</span> <output id="gcms-load-out">20</output> %</span>
             <input type="range" id="gcms-load" min="0.5" max="35" step="0.5" value="20">
           </label>
           <label class="field">
-            <span class="field-label">총 용량 <output id="gcms-volume-out">100</output> mL</span>
+            <span class="field-label"><span data-en="Total volume">총 용량</span> <output id="gcms-volume-out">100</output> mL</span>
             <input type="range" id="gcms-volume" min="10" max="500" step="5" value="100">
           </label>
           <div class="row">
-            <button type="button" class="btn primary" id="gcms-run">분석하기</button>
+            <button type="button" class="btn primary" id="gcms-run" data-en="Analyze">분석하기</button>
           </div>
-          <p class="hint">열 이름은 <span class="mono">name/compound/성분명</span>,
+          <p class="hint" data-en="Recognised column names: <span class=&quot;mono&quot;>name/compound/성분명</span>, <span class=&quot;mono&quot;>area_pct/면적%/함량%</span>, <span class=&quot;mono&quot;>cas</span>, <span class=&quot;mono&quot;>cid</span>, <span class=&quot;mono&quot;>rt</span>, <span class=&quot;mono&quot;>RI·RI_DB5·RI_WAX·Kovats·LRI</span>. <span class=&quot;mono&quot;>#</span> comment headers and quoted names like <span class=&quot;mono&quot;>&quot;1,8-Cineole&quot;</span> are handled too.">열 이름은 <span class="mono">name/compound/성분명</span>,
             <span class="mono">area_pct/면적%/함량%</span>, <span class="mono">cas</span>,
             <span class="mono">cid</span>, <span class="mono">rt</span>,
             <span class="mono">RI·RI_DB5·RI_WAX·Kovats·LRI</span>를 인식합니다.
@@ -325,13 +356,13 @@
           <article class="card">
             <div class="card-head">
               <span class="card-num">07</span>
-              <div><h3 class="card-title">성분 매칭</h3>
-                <p class="card-desc">매칭 방법(CID/CAS = 측정 동정, 이름 = 유도 동정)과 RI 검증을 행마다 표시합니다.</p></div>
+              <div><h3 class="card-title" data-en="Component matching">성분 매칭</h3>
+                <p class="card-desc" data-en="Each row shows the match method (CID/CAS = measured identification, name = derived identification) and the RI verification.">매칭 방법(CID/CAS = 측정 동정, 이름 = 유도 동정)과 RI 검증을 행마다 표시합니다.</p></div>
             </div>
             <div class="table-wrap">
               <table class="data-table" id="gcms-table">
-                <thead><tr><th>성분</th><th>CAS</th><th class="num">면적 %</th><th>RI (입력/문헌)</th>
-                  <th>매칭 분자</th><th>방법</th><th>노트</th></tr></thead>
+                <thead><tr><th data-en="Component">성분</th><th>CAS</th><th class="num" data-en="Area %">면적 %</th><th>RI (입력/문헌)</th>
+                  <th data-en="Matched molecule">매칭 분자</th><th data-en="Method">방법</th><th data-en="Note">노트</th></tr></thead>
                 <tbody><tr><td colspan="7" class="placeholder">조성표를 불러오고 분석하기를 누르면 표시됩니다.</td></tr></tbody>
               </table>
             </div>
@@ -342,19 +373,19 @@
           <article class="card">
             <div class="card-head">
               <span class="card-num">08</span>
-              <div><h3 class="card-title">조성 재구성 · 안전 게이트</h3>
-                <p class="card-desc">매칭된 조성을 100%로 재정규화한 향조·노트 분포와, 그 조성을
+              <div><h3 class="card-title" data-en="Composition reconstruction · safety gate">조성 재구성 · 안전 게이트</h3>
+                <p class="card-desc" data-en="Odour-family and note distribution of the matched composition renormalized to 100%, and the ceiling verdict when that composition is put into the selected product type.">매칭된 조성을 100%로 재정규화한 향조·노트 분포와, 그 조성을
                   선택한 제형에 넣었을 때의 상한 판정입니다.</p></div>
             </div>
             <div id="gcms-families" class="fam-bars"></div>
             <div id="gcms-notes" class="note-bars"></div>
             <div id="gcms-safety" class="safety"></div>
             <div class="row">
-              <button type="button" class="btn primary" id="gcms-to-studio">STUDIO로 배합 보내기</button>
-              <button type="button" class="btn" id="gcms-md">Markdown 보고서</button>
-              <button type="button" class="btn" id="gcms-json">JSON (0.4.0)</button>
+              <button type="button" class="btn primary" id="gcms-to-studio" data-en="Send blend to STUDIO">STUDIO로 배합 보내기</button>
+              <button type="button" class="btn" id="gcms-md" data-en="Markdown report">Markdown 보고서</button>
+              <button type="button" class="btn" id="gcms-json">JSON (0.5.0)</button>
             </div>
-            <p class="hint">면적%는 <b>검출기 응답 기준</b>입니다 — response factor를 적용하지 않으면
+            <p class="hint" data-en="Area % is a <b>detector-response basis</b> — without response factors it is not the mass composition. An RI match only supports an identification; it is not the identification itself (reference: Babushok · Linstrom · Zenkevich 2011). The rebuilt odour profile is a heuristic weighted sum and does not predict how the mixture smells.">면적%는 <b>검출기 응답 기준</b>입니다 — response factor를 적용하지 않으면
               질량 조성과 다릅니다. RI 일치는 동정을 뒷받침하는 보조 근거일 뿐, 동정 자체가 아닙니다
               (기준표: Babushok·Linstrom·Zenkevich 2011). 재구성된 향조는 휴리스틱 가중합이며
               혼합물의 냄새를 예측하지 않습니다.</p>
@@ -369,12 +400,12 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">OLFACTRA ATLAS</span>
-        <h2 id="h-atlas">향의 기원 아카이브</h2>
-        <p>유향에서 편백까지, 공개 문헌으로 확인되는 범위에서 정리한 22개 항목.
+        <h2 id="h-atlas" data-en="Archive of scent origins">향의 기원 아카이브</h2>
+        <p data-en="22 entries from frankincense to hinoki, kept within what public literature supports. Claims that are only tradition are marked as such in the text.">유향에서 편백까지, 공개 문헌으로 확인되는 범위에서 정리한 22개 항목.
           전승에 불과한 이야기는 본문에 그렇게 표시했습니다.</p>
       </div>
       <div class="atlas-controls">
-        <input type="search" id="atlas-search" class="input" placeholder="유향, 편백, 몰약… 검색" aria-label="아카이브 검색">
+        <input type="search" id="atlas-search" class="input" placeholder="유향, 편백, 몰약… 검색" data-en-placeholder="Search frankincense, hinoki, myrrh…" aria-label="아카이브 검색" data-en-aria-label="Search archive">
         <div class="chips inline" id="atlas-cats"></div>
       </div>
       <div id="atlas-timeline" class="timeline" aria-hidden="true"></div>
@@ -388,8 +419,8 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">OLFACTRA MOLECULE</span>
-        <h2 id="h-molecule">분자 · 향조 지도</h2>
-        <p>가로축은 분자량, 세로축은 휘발성(빠른 탑 → 느린 베이스)이고 색이 대표 향조입니다.
+        <h2 id="h-molecule" data-en="Molecule · odour-family map">분자 · 향조 지도</h2>
+        <p data-en="The horizontal axis is molecular weight, the vertical axis is volatility (fast top → slow base), and colour is the dominant odour family. Click a dot to open its structure, properties, similar molecules and harmony score. The 3-D viewer below shows real atom coordinates and a schematic binding model inside an olfactory-receptor pocket.">가로축은 분자량, 세로축은 휘발성(빠른 탑 → 느린 베이스)이고 색이 대표 향조입니다.
           점을 누르면 구조·물성·유사 분자·조화 점수가 열립니다. 아래 3D 뷰어에서 실제 원자 좌표와
           후각 수용체 포켓 속 결합 모형을 함께 확인할 수 있습니다.</p>
       </div>
@@ -397,26 +428,26 @@
       <article class="card mol3d-card">
         <div class="card-head">
           <span class="card-num">05</span>
-          <div><h3 class="card-title">3D 구조 · 후각 수용체 결합</h3>
-            <p class="card-desc">RDKit ETKDG·MMFF94s로 생성한 실제 3차원 좌표를 돌려 보고,
+          <div><h3 class="card-title" data-en="3-D structure · olfactory-receptor binding">3D 구조 · 후각 수용체 결합</h3>
+            <p class="card-desc" data-en="Turn real 3-D coordinates generated with RDKit ETKDG · MMFF94s, and watch a molecule enter the schematic 7-transmembrane helical pocket with residue contacts (hydrogen bond · hydrophobic · π).">RDKit ETKDG·MMFF94s로 생성한 실제 3차원 좌표를 돌려 보고,
               7회 관통 나선 포켓에 분자가 들어가는 과정과 잔기 접촉(수소결합·소수성·π)을 확인합니다.</p></div>
         </div>
         <div class="mol3d-bar">
-          <div class="seg" role="group" aria-label="3D 보기 모드">
-            <button type="button" class="seg-btn is-on" data-mol3d-mode="molecule">분자 3D</button>
-            <button type="button" class="seg-btn" data-mol3d-mode="binding">수용체 결합</button>
+          <div class="seg" role="group" aria-label="3D 보기 모드" data-en-aria-label="3-D view mode">
+            <button type="button" class="seg-btn is-on" data-mol3d-mode="molecule" data-en="Molecule 3-D">분자 3D</button>
+            <button type="button" class="seg-btn" data-mol3d-mode="binding" data-en="Receptor binding">수용체 결합</button>
           </div>
           <label class="mol3d-field" id="mol3d-receptor-wrap" hidden>
-            <span>수용체</span><select id="mol3d-receptor" class="input"></select>
+            <span data-en="Receptor">수용체</span><select id="mol3d-receptor" class="input"></select>
           </label>
-          <label class="mol3d-field"><span>분자</span><select id="mol3d-molecule" class="input"></select></label>
-          <button type="button" class="btn ghost small is-on" id="mol3d-features">작용기점</button>
-          <button type="button" class="btn ghost small is-on" id="mol3d-spin">자동 회전</button>
-          <button type="button" class="btn small" id="mol3d-dock" hidden>결합 애니메이션</button>
-          <button type="button" class="btn ghost small" id="mol3d-reset">시점 초기화</button>
+          <label class="mol3d-field"><span data-en="Molecule">분자</span><select id="mol3d-molecule" class="input"></select></label>
+          <button type="button" class="btn ghost small is-on" id="mol3d-features" data-en="Functional groups">작용기점</button>
+          <button type="button" class="btn ghost small is-on" id="mol3d-spin" data-en="Auto-rotate">자동 회전</button>
+          <button type="button" class="btn small" id="mol3d-dock" hidden data-en="Binding animation">결합 애니메이션</button>
+          <button type="button" class="btn ghost small" id="mol3d-reset" data-en="Reset view">시점 초기화</button>
         </div>
         <div class="mol3d-stage">
-          <canvas id="mol3d-canvas" role="img" aria-label="분자 3D 구조 및 후각 수용체 결합 모형"></canvas>
+          <canvas id="mol3d-canvas" role="img" aria-label="분자 3D 구조 및 후각 수용체 결합 모형" data-en-aria-label="Molecule 3-D structure and olfactory-receptor binding model"></canvas>
           <div class="mol3d-hud">
             <span id="mol3d-title"></span>
             <span id="mol3d-hint" class="mono"></span>
@@ -427,7 +458,7 @@
           <div class="mol3d-panel" id="mol3d-info"></div>
           <div class="mol3d-panel" id="mol3d-interactions"></div>
         </div>
-        <p class="mol3d-boundary">
+        <p class="mol3d-boundary" data-en="<b>Scientific boundary</b> — this binding model is an educational, exploratory <b>schematic docking</b> based on the <b>published structural principle</b> of Class A GPCR olfactory receptors (a seven-transmembrane helix bundle). Residues are schematic residues labelled with Ballesteros–Weinstein numbers, not PDB atom coordinates, and the distances shown are computed from those schematic coordinates. It does not replace real wet-lab binding affinity (Kd · EC50) or clinical/toxicological validation. Only pairings with a reported literature response are marked 'literature-reported activity'.">
           <b>과학적 경계</b> — 이 결합 모형은 Class A GPCR 후각 수용체의 <b>공개된 구조 원리</b>(7회 관통 나선 다발)를
           바탕으로 한 교육·탑색용 <b>모식적 도킹</b>입니다. 잔기는 Ballesteros–Weinstein 번호로 표시한 모식 잔기이며
           PDB 원자 좌표가 아니고, 표시된 거리도 그 모식 좌표에서 계산한 값입니다. 실제 wet-lab 결합 친화도(Kd·EC50)나
@@ -437,7 +468,7 @@
       <div class="grid">
         <article class="card span-7">
           <div class="canvas-wrap">
-            <canvas id="mol-map" role="img" aria-label="향료 분자 향조·휘발성 지도"></canvas>
+            <canvas id="mol-map" role="img" aria-label="향료 분자 향조·휘발성 지도" data-en-aria-label="Fragrance-molecule odour-family and volatility map"></canvas>
           </div>
           <div class="legend" id="mol-legend"></div>
         </article>
@@ -446,11 +477,11 @@
       <article class="card">
         <div class="card-head">
           <span class="card-num">04</span>
-          <div><h3 class="card-title">향조 × 노트 매트릭스</h3>
-            <p class="card-desc">셀의 숫자는 해당 향조(0.2 이상)와 노트를 가진 분자 수입니다. 셀을 누르면 지도에 표시됩니다.</p></div>
+          <div><h3 class="card-title" data-en="Odour family × note matrix">향조 × 노트 매트릭스</h3>
+            <p class="card-desc" data-en="Each cell counts molecules with that odour family (≥ 0.2) and note. Click a cell to highlight it on the map.">셀의 숫자는 해당 향조(0.2 이상)와 노트를 가진 분자 수입니다. 셀을 누르면 지도에 표시됩니다.</p></div>
         </div>
         <div class="canvas-wrap matrix-wrap">
-          <canvas id="mol-matrix" role="img" aria-label="향조와 노트 교차 매트릭스"></canvas>
+          <canvas id="mol-matrix" role="img" aria-label="향조와 노트 교차 매트릭스" data-en-aria-label="Odour family × note matrix"></canvas>
         </div>
       </article>
     </div>
@@ -461,8 +492,8 @@
     <div class="wrap">
       <div class="panel-head">
         <span class="module-tag">METHODOLOGY &amp; BOUNDARIES</span>
-        <h2 id="h-method">지표 정의 · 출처 · 과학적 경계</h2>
-        <p>OLFACTRA가 보여 주는 모든 숫자는 <b>측정</b>·<b>유도·계산</b>·<b>휴리스틱</b> 중 하나로
+        <h2 id="h-method" data-en="Indicator definitions · sources · scientific boundaries">지표 정의 · 출처 · 과학적 경계</h2>
+        <p data-en="Every number OLFACTRA shows is classified as <b>measured</b>, <b>derived·calculated</b> or <b>heuristic</b>, with its formula, inputs, references and boundaries shown together. A heuristic indicator is a ranking aid, not a measurement; where no measured value exists we leave the gap open rather than filling it with an estimate.">OLFACTRA가 보여 주는 모든 숫자는 <b>측정</b>·<b>유도·계산</b>·<b>휴리스틱</b> 중 하나로
           분류되고, 수식·입력·참고문헌·경계를 함께 표시합니다. 휴리스틱 지표는 순위를 돕는
           근거일 뿐 측정값이 아니며, 측정값이 없는 분자는 추정으로 채우지 않습니다.</p>
       </div>
@@ -470,11 +501,11 @@
       <div class="method-list" id="method-list"></div>
       <div class="grid">
         <article class="card span-6">
-          <h3 class="card-title">과학적 경계</h3>
+          <h3 class="card-title" data-en="Scientific boundaries">과학적 경계</h3>
           <div id="method-boundaries" class="method-boundaries"></div>
         </article>
         <article class="card span-6">
-          <h3 class="card-title">참고문헌 · 데이터셋</h3>
+          <h3 class="card-title" data-en="References · datasets">참고문헌 · 데이터셋</h3>
           <div id="method-refs" class="method-refs"></div>
         </article>
       </div>
@@ -488,22 +519,22 @@
     <div class="footer-grid">
       <div>
         <p class="footer-title">OLFACTRA · The Intelligence of Scent</p>
-        <p class="footer-text">
+        <p class="footer-text" data-en="An independent open-source project developed under the MIT license by the <b>FEI · HEL Human &amp; Environment Lab</b>, Department of Forest Environment &amp; Resources, Gyeongsang National University.<br><span class=&quot;mono&quot;>Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University</span>">
           경상국립대학교 환경산림과학부 산림환경자원학과 <b>FEI · HEL 인간환경연구실</b>이
           MIT 라이선스로 개발한 독립 오픈소스 프로젝트입니다.<br>
           <span class="mono">Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University</span>
         </p>
       </div>
       <div>
-        <p class="footer-title">과학적 경계</p>
-        <p class="footer-text">
+        <p class="footer-title" data-en="Scientific boundary">과학적 경계</p>
+        <p class="footer-text" data-en="OLFACTRA proposes <b>candidate combinations</b> from public molecule and odour data and does not predict scent perfectly. The figures shown are a starting point to support perfumery, sensory evaluation and GC-MS validation.">
           OLFACTRA는 공개 분자·향조 데이터로 <b>후보 조합을 제안</b>하며, 향을 완벽히 예측하지 않습니다.
           제시된 수치는 조향·관능평가·GC-MS 실험 검증을 보조하는 출발점입니다.
         </p>
       </div>
       <div>
-        <p class="footer-title">안전 경계</p>
-        <p class="footer-text">
+        <p class="footer-title" data-en="Safety boundary">안전 경계</p>
+        <p class="footer-text" data-en="Working ceilings are conservative working limits based on public guidance; they are not IFRA certificates or a regulatory opinion. A separate safety assessment is required before any sale or distribution. No trademarks or proprietary formulas are included.">
           실무 상한은 공개 가이드라인을 바탕으로 한 보수적 작업 기준이며, IFRA 인증이나 규제 판단이 아닙니다.
           판매·배포 전에는 별도의 안전성 평가가 필요합니다. 상표·독점 포뮬러는 포함하지 않았습니다.
         </p>
@@ -511,14 +542,14 @@
     </div>
     <div class="footer-bottom">
       <span><a href="https://sunbear5020.github.io/hel-fei-site/">FEI · HEL 홈페이지</a></span>
-      <span class="mono">v<span data-version>0.4.0</span> · schema 0.4.0 · MIT</span>
-      <span><a href="#method">방법론·경계</a> · <a href="https://github.com/sunbear5020/olfactra">GitHub</a></span>
+      <span class="mono">v<span data-version>0.5.0</span> · schema 0.5.0 · MIT</span>
+      <span><a href="#method" data-en="Methodology · boundaries">방법론·경계</a> · <a href="https://github.com/sunbear5020/olfactra">GitHub</a></span>
     </div>
   </div>
 </footer>
 
-<script src="data.js?v=10"></script>
+<script src="data.js?v=11"></script>
 <script src="mol3d.js?v=7"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

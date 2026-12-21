@@ -10,7 +10,7 @@ note-balance diagnosis and its recomputed suggestions, and (0.4.0) a
 diffusing and a 1 % scent card.
 
 JSON output is a versioned bundle: ``schema_version`` names the document shape
-(currently ``"0.4.0"``) so a downstream script can tell which layout it is
+(currently ``"0.5.0"``) so a downstream script can tell which layout it is
 reading, and the methodology travels with the numbers instead of being left in a
 PDF nobody opens.
 
@@ -40,7 +40,7 @@ from typing import Iterable, Mapping
 from . import __version__, atlas as atlas_lib, molecule as mol_lib, provenance, studio
 
 #: document shape of the JSON bundle — bumped whenever a key changes meaning
-SCHEMA_VERSION = "0.4.0"
+SCHEMA_VERSION = "0.5.0"
 
 RECIPE_COLUMNS = (
     "no", "material", "material_ko", "cas", "formula", "note", "share_of_concentrate_pct",

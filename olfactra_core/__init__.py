@@ -3,9 +3,10 @@
 Clean-room, MIT-licensed fragrance intelligence: an atlas of scent history, a
 public molecule library, a dilution studio with a safety gate and a note-balance
 diagnosis, an interpretable accord recommender, (0.3.0) a GC-MS composition
-reader that rebuilds a measured chromatogram as a blend, and (0.4.0) a
+reader that rebuilds a measured chromatogram as a blend, (0.4.0) a
 retention-index cross-check with a multi-scenario (skin · ambient · forest scent
-card) comparison.
+card) comparison, and (0.5.0) accord snapshots with revision history and
+version-to-version diffs.
 
     >>> from olfactra_core import recommender, studio
     >>> top = recommender.recommend(mood="calm", space="study", style="green")[0]
@@ -24,13 +25,13 @@ meant to be checked by, real perfumery and GC-MS validation.
 """
 from __future__ import annotations
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __license__ = "MIT"
 __copyright__ = "Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University"
 
 from . import (  # noqa: E402
     atlas, compare, descriptors, docking, exporter, gcms, molecule, provenance, pyrfume,
-    recommender, retention, structure3d, studio,
+    recommender, retention, structure3d, studio, versions,
 )
 
 __all__ = [
@@ -48,4 +49,5 @@ __all__ = [
     "exporter",
     "gcms",
     "retention",
+    "versions",
 ]

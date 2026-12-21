@@ -25,8 +25,8 @@ def test_every_library_molecule_has_an_entry_and_missing_values_stay_none():
     assert set(retention.RETENTION_INDEX) == ids
     cov = retention.coverage()
     assert cov["molecules"] == len(mol_lib.MOLECULES)
-    assert cov["with_db5"] == 37
-    assert cov["with_wax"] == 36
+    assert cov["with_db5"] == 47
+    assert cov["with_wax"] == 46
     # these six are deliberately not filled in from neighbours or guesses
     assert set(cov["without_reference"]) == {
         "alpha-santalol", "citral", "coumarin", "hinokitiol", "methyl anthranilate", "muscone",
@@ -42,6 +42,32 @@ def test_published_values_are_pinned():
     assert retention.value("linalool", "wax") == pytest.approx(1543.3)
     assert retention.value("patchoulol", "wax") is None  # the source prints "-"
     assert retention.value("bornyl acetate", "db5") == pytest.approx(1283.5)
+
+
+def test_v050_expansion_values_are_pinned_to_table_1():
+    """New 0.5.0 constituents carry their own Babushok et al. (2011) Table 1 rows."""
+    expected = {
+        "camphene": (950.3, 1068.5),
+        "3-carene": (1011.3, 1146.8),
+        "terpinolene": (1086.9, 1282.4),
+        "gamma-terpinene": (1059.7, 1245.0),
+        "alpha-thujene": (927.8, 1026.6),
+        "borneol": (1166.2, 1699.6),
+        "alpha-cadinol": (1651.9, 2227.3),
+        "alpha-muurolol": (1642.9, 2183.1),
+        "alpha-phellandrene": (1004.1, 1167.7),
+        "beta-phellandrene": (1030.0, 1209.3),
+    }
+    for mid, (db5, wax) in expected.items():
+        entry = retention.reference(mid)
+        assert entry is not None, mid
+        assert entry.db5 == pytest.approx(db5), mid
+        assert entry.wax == pytest.approx(wax), mid
+        assert entry.as_dict()["doi"] == "10.1063/1.3653552"
+    # the six molecules without a literature row are still honest no_ref values
+    assert set(retention.coverage()["without_reference"]) == {
+        "alpha-santalol", "citral", "coumarin", "hinokitiol", "methyl anthranilate", "muscone",
+    }
 
 
 def test_values_sit_in_a_plausible_index_range():

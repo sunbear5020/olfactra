@@ -24,12 +24,12 @@ def test_bundle_records_its_sources():
 
 def test_coverage_is_honest_about_the_gap():
     cov = pyrfume.coverage()
-    assert cov["library"] == 43
+    assert cov["library"] == 53
     assert cov["any"] == 23
     assert cov["keller_2016"] == 18
     assert cov["dravnieks_1985"] == 14
     assert cov["mainland_2015"] == 8
-    assert len(cov["unmeasured"]) == 43 - 23
+    assert len(cov["unmeasured"]) == 53 - 23
     assert "muscone" in cov["unmeasured"]      # honestly listed, not estimated
     assert pyrfume.profile("muscone") is None
 

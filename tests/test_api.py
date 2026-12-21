@@ -115,15 +115,15 @@ def test_library_csv_endpoint():
 # --------------------------------------------------------------------- v0.2.0
 def test_health_reports_the_schema_and_registry_size():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.4.0"
-    assert data["schema_version"] == "0.4.0"
+    assert data["version"] == "0.5.0"
+    assert data["schema_version"] == "0.5.0"
     assert data["indicators"] >= 12
 
 
 def test_provenance_endpoint_and_filters():
     data = client.get("/api/provenance").json()
     assert data["counts"]["measured"] >= 4
-    assert data["descriptors"]["count"] == 43
+    assert data["descriptors"]["count"] == 53
     only = client.get("/api/provenance", params={"kind": "heuristic"}).json()
     assert only["returned"] >= 3
     assert all(i["kind"] == "heuristic" for i in only["indicators"])
@@ -134,7 +134,7 @@ def test_provenance_endpoint_and_filters():
 
 def test_descriptors_endpoint():
     data = client.get("/api/descriptors").json()
-    assert data["count"] == 43
+    assert data["count"] == 53
     linalool = data["molecules"]["linalool"]
     assert 2.0 < linalool["logp"] < 3.2
     assert linalool["tpsa"] > 0
@@ -161,7 +161,7 @@ def test_compare_endpoint_json_and_markdown():
               "accord": {"alpha-pinene": 60, "cedrol": 40}, "label": "EDP B"},
     }
     data = client.post("/api/compare", json=body).json()
-    assert data["schema_version"] == "0.4.0"
+    assert data["schema_version"] == "0.5.0"
     assert data["labels"] == {"a": "디퓨저 A", "b": "EDP B"}
     assert data["a"]["profile"]["headroom_pct"] > data["b"]["profile"]["headroom_pct"]
     assert data["summary"]
@@ -195,7 +195,7 @@ def test_gcms_endpoint_with_components():
     r = client.post("/api/gcms", json=payload)
     assert r.status_code == 200
     data = r.json()
-    assert data["schema_version"] == "0.4.0"
+    assert data["schema_version"] == "0.5.0"
     assert data["coverage"]["components_matched"] == 3
     assert data["coverage"]["components_unmatched"] == 1
     assert data["safety"]["formula"]["status"] in ("ok", "caution", "over")
@@ -246,8 +246,8 @@ def test_scenario_endpoint_validates_input():
 def test_ri_reference_endpoint():
     data = client.get("/api/ri").json()
     assert data["doi"] == "10.1063/1.3653552"
-    assert len(data["entries"]) == 43
-    assert data["coverage"]["with_db5"] == 37
+    assert len(data["entries"]) == 53
+    assert data["coverage"]["with_db5"] == 47
 
 
 def test_gcms_column_parameter_changes_the_verdict():
@@ -261,8 +261,42 @@ def test_gcms_column_parameter_changes_the_verdict():
 
 def test_health_lists_the_v04_features():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.4.0"
-    assert data["schema_version"] == "0.4.0"
+    assert data["version"] == "0.5.0"
+    assert data["schema_version"] == "0.5.0"
     assert {"gcms_ri_verification", "gcms_ri_candidates", "multi_scenario"} <= set(data["features"])
-    assert data["ri_reference"]["molecules_with_db5"] == 37
-    assert data["indicators"] == 22
+    assert data["ri_reference"]["molecules_with_db5"] == 47
+    assert data["indicators"] == 24
+
+
+# ---------------------------------------------------------- v0.5.0 version history
+def test_version_snapshot_endpoint():
+    r = client.post("/api/versions/snapshot", json={
+        "accord": {"alpha-pinene": 40, "limonene": 30, "cedrol": 30},
+        "product_type": "edp", "volume_ml": 50, "load_pct": 20,
+        "name": "API 테스트", "memo": "v1", "tags": ["api"], "version": 1,
+    })
+    assert r.status_code == 200
+    data = r.json()
+    assert data["version"] == 1 and data["name"] == "API 테스트"
+    assert [s["id"] for s in data["scenarios"]] == ["skin_leave_on", "ambient_diffuser", "forest_card"]
+    assert data["headroom_pct"] >= 0 and "mean_mw" in data["properties"]
+
+
+def test_version_diff_endpoint():
+    before = client.post("/api/versions/snapshot", json={
+        "accord": {"alpha-pinene": 40, "limonene": 30, "cedrol": 30}, "version": 1}).json()
+    after = client.post("/api/versions/snapshot", json={
+        "accord": {"alpha-pinene": 20, "limonene": 30, "cedrol": 40, "borneol": 10}, "version": 2}).json()
+    r = client.post("/api/versions/diff", json={"before": before, "after": after})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["schema_version"] == "0.5.0"
+    assert data["labels"] == {"a": "v1", "b": "v2"}
+    assert any(c["id"] == "borneol" and c["change"] == "added" for c in data["materials"]["changes"])
+    assert "headroom_delta_pp" in data["safety"]
+    assert len(data["scenarios"]) == 3
+
+
+def test_version_endpoints_validate_input():
+    assert client.post("/api/versions/snapshot", json={"accord": {}}).status_code == 422
+    assert client.post("/api/versions/diff", json={"before": {}, "after": {}}).status_code == 200

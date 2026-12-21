@@ -110,7 +110,7 @@ class Indicator:
 # --------------------------------------------------------------------------- sources
 _PUBCHEM = Reference(
     "PubChem compound records",
-    "분자식·분자량·SMILES·CID — 43개 향료 분자의 공개 레코드",
+    "분자식·분자량·SMILES·CID — 53개 향료 분자의 공개 레코드",
     url="https://pubchem.ncbi.nlm.nih.gov/",
 )
 _PYRFUME = Reference(
@@ -197,8 +197,8 @@ INDICATORS: tuple[Indicator, ...] = (
         formula="CID → (분자식, 분자량, SMILES, CAS)",
         inputs=("PubChem CID",),
         basis_ko=(
-            "43개 향료 분자의 분자식·분자량·SMILES는 PubChem 공개 레코드에서 가져왔고, "
-            "RDKit으로 분자식·정확질량을 다시 계산해 43개 전부 일치를 확인했습니다."
+            "53개 향료 분자의 분자식·분자량·SMILES는 PubChem 공개 레코드에서 가져왔고, "
+            "RDKit으로 분자식·정확질량을 다시 계산해 53개 전부 일치를 확인했습니다."
         ),
         boundary_ko=(
             "분자 동정은 '이 물질이 무엇인가'만 말합니다. 상용 원료의 순도·이성질체 조성·"
@@ -256,7 +256,7 @@ INDICATORS: tuple[Indicator, ...] = (
         inputs=("Keller 2016 원자료", "PubChem CID 매칭"),
         basis_ko=(
             "약 50명 평정자가 480개 분자를 냄새 맡고 매긴 쾌적도·강도·친숙도의 평균입니다. "
-            "43개 중 18개 분자에 값이 있습니다."
+            "53개 중 18개 분자에 값이 있습니다."
         ),
         boundary_ko=(
             "단품 측정값입니다. 혼합물의 향은 성분의 합이 아니므로(마스킹·상승·적응) "
@@ -276,7 +276,7 @@ INDICATORS: tuple[Indicator, ...] = (
         inputs=("Dravnieks 1985 원자료", "PubChem CID 매칭"),
         basis_ko=(
             "ASTM DS61 향 프로파일의 기술어 사용도입니다. 분자 상세에서 대표 기술어 5개를 "
-            "보여 주며, 43개 중 14개 분자에 값이 있습니다."
+            "보여 주며, 53개 중 14개 분자에 값이 있습니다."
         ),
         boundary_ko=(
             "평정 패널의 언어 기반 기술이며, 화학 구조에서 유도한 값이 아닙니다. "
@@ -295,7 +295,7 @@ INDICATORS: tuple[Indicator, ...] = (
         inputs=("Mainland 2015 원자료", "PubChem CID 매칭"),
         basis_ko=(
             "이 분자가 실제로 활성화한 인간 후각 수용체 목록입니다. 3D 결합 뷰어에서 "
-            "'문헌 보고 활성'으로 표시되는 근거입니다. 43개 중 8개 분자에 값이 있습니다."
+            "'문헌 보고 활성'으로 표시되는 근거입니다. 53개 중 8개 분자에 값이 있습니다."
         ),
         boundary_ko=(
             "시험된 수용체 패널 안에서의 결과이며, 전체 400여 개 수용체를 대표하지 않습니다. "
@@ -612,6 +612,55 @@ INDICATORS: tuple[Indicator, ...] = (
         references=(_IFRA, _PUBLIC_GUIDANCE),
     ),
     Indicator(
+        id="accord_version_history",
+        label_ko="아코드 스냅샷·버전 이력",
+        label_en="Accord snapshot & version history",
+        kind="derived",
+        unit="version (v1, v2, …)",
+        formula=(
+            "snapshot = formulate(accord) → status · headroom · max_load · note_share · properties · scenarios ; "
+            "version = 1 + 최대 버전 번호 ; 저장 시각(UTC ISO-8601)과 함께 기록"
+        ),
+        inputs=("원료 비중", "제형·부피·부향률", "이름·메모·태그"),
+        basis_ko=(
+            "어코드의 한 시점을 STUDIO와 같은 계량 모델로 계산해 스냅샷으로 저장하고, 한 아코드의 "
+            "스냅샷을 v1, v2, … 순번과 저장 시각으로 묶어 버전 이력으로 관리합니다. "
+            "스냅샷에는 원료 비중, 노트 피라미드, 안전 판정·headroom·최대 부향률, "
+            "평균 MW·LogP·TPSA, 3노선 안전 여유가 들어 있습니다."
+        ),
+        boundary_ko=(
+            "버전 이력은 변경 기록일 뿐 어느 버전이 더 좋거나 안전하다는 증거가 아닙니다. "
+            "각 값은 저장 시점에 계산된 스냅샷이며 향의 관능·안정성·규제 검증이 아니고, "
+            "브라우저 localStorage 기록은 GMP 배치기록·규제 문서를 대체하지 않습니다."
+        ),
+        used_in=("STUDIO", "웹", "보고서"),
+        references=(_PUBLIC_GUIDANCE, _IFRA),
+    ),
+    Indicator(
+        id="version_diff",
+        label_ko="버전 간 차이 비교(diff)",
+        label_en="Version-to-version diff",
+        kind="derived",
+        unit="%p · % · g/mol",
+        formula=(
+            "Δmaterial_i = share_after − share_before ; Δnote = note_after − note_before ; "
+            "Δheadroom = headroom_after − headroom_before ; Δmax_load · Δprops · Δscenarios"
+        ),
+        inputs=("두 스냅샷(전·후)", "원료 비중", "노트 피라미드", "안전 게이트", "물성", "3노선 판정"),
+        basis_ko=(
+            "두 버전의 스냅샷에서 원료 비중 Δ(추가·삭제·변경), 노트 피라미드 Δ(%p), "
+            "상한 여유(headroom)·최대 상한 사용률·최대 부향률 Δ, 평균 MW·LogP·TPSA Δ, "
+            "세 노선(피부·공간·시향)의 안전 여유와 최대 부향률 Δ를 순서대로 계산합니다."
+        ),
+        boundary_ko=(
+            "차이는 같은 모델로 재계산한 두 스냅샷 사이의 산술값입니다. 뒤에 나온 버전이 낫다는 "
+            "뜻이 아니며, 원료 비중이 같아도 실제 발향·안정성은 달라질 수 있습니다. "
+            "안전 수치는 휴리스틱 작업 상한에서 나옵니다."
+        ),
+        used_in=("STUDIO", "웹", "보고서"),
+        references=(_PUBLIC_GUIDANCE, _IFRA),
+    ),
+    Indicator(
         id="conformer_3d",
         label_ko="3차원 구조(conformer)",
         label_en="3-D conformer",
@@ -715,7 +764,7 @@ BOUNDARIES: dict[str, str] = {
 def as_dict() -> dict[str, Any]:
     """Serialisable registry, used by the API, the reports and the web panel."""
     return {
-        "schema_version": "0.4.0",
+        "schema_version": "0.5.0",
         "kinds": [{"id": k, "label": KINDS[k], "description_ko": KIND_DESCRIPTION_KO[k]}
                   for k in KIND_ORDER],
         "counts": counts(),

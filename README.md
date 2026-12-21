@@ -10,9 +10,10 @@ Clean-room, public-data, **MIT-licensed** fragrance intelligence by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/olfactra/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository (`deploy/olfactra/`)
-- Version: **0.4.0 (OLFACTRA Core)** · JSON schema `0.4.0` · 43 molecules · 22 atlas entries ·
-  15 accords · 9 product types · 22 documented indicators · GC-MS composition reader with a
-  literature retention-index cross-check · multi-scenario (skin · ambient · scent card) evaluation
+- Version: **0.5.0 (OLFACTRA Core)** · JSON schema `0.5.0` · 53 molecules · 22 atlas entries ·
+  15 accords · 9 product types · 24 documented indicators · GC-MS composition reader with a
+  literature retention-index cross-check · multi-scenario (skin · ambient · scent card) evaluation ·
+  accord version history & version diffs · KR/EN workbench
 
 > **What OLFACTRA does and does not do.** It proposes *candidate* accords and
 > formulas from public molecule and odour data, and it checks a formula against
@@ -50,10 +51,11 @@ AI가 향을 완벽히 예측하는 것이 아니라, **공개 분자·향조 �
 | **OLFACTRA ID** | 기분·계절·공간·스타일 → 탑/미들/베이스 아코드 추천, 근거와 안전 경고 함께 | `olfactra_core/recommender.py` |
 | **OLFACTRA STUDIO** | 제품 유형·총 용량·부향률 → 원료별 g/mL, 완성품 농도, 안전 상한 판정, 레시피 CSV/JSON/Excel | `olfactra_core/studio.py` |
 | **OLFACTRA ATLAS** | 유향·몰약·삼나무·소나무 피톤치드·편백·유자 등 22개 항목의 기원·문헌·분자·주의사항 | `olfactra_core/atlas.py` |
-| **OLFACTRA MOLECULE** | 43개 공개 향료 분자의 구조(SMILES)·분자량·작용기·향조 벡터, 유사도·조화 점수, **RDKit 3D 좌표와 후각 수용체 결합 모형** | `olfactra_core/molecule.py`, `structure3d.py`, `docking.py` |
+| **OLFACTRA MOLECULE** | 53개 공개 향료 분자의 구조(SMILES)·분자량·작용기·향조 벡터, 유사도·조화 점수, **RDKit 3D 좌표와 후각 수용체 결합 모형** | `olfactra_core/molecule.py`, `structure3d.py`, `docking.py` |
 | **OLFACTRA COMPARE** | 두 배합(또는 프리셋 A·B)의 노트 피라미드, 물성 분포(평균 분자량·LogP·TPSA), 안전 한도 여유분(headroom) 비교 | `olfactra_core/compare.py` |
+| **OLFACTRA VERSIONS** | (0.5.0) 아코드 스냅샷·버전 이력(v1, v2, …), 원료 비중 Δ·노트 피라미드 Δ·안전 headroom Δ·최대 부향률 Δ·물성 Δ 비교(diff), 복원·복제·삭제, JSON 번들 내보내기·불러오기 | `olfactra_core/versions.py` |
 | **OLFACTRA GCMS** | GC-MS/CSV·JSON 조성표를 분자 라이브러리에 매칭(CID→CAS→이름)해 커버리지·미매칭 성분을 보고하고, (0.4.0) **RI 교차 검증**과 미동정 피크 **RI 후보**를 붙인 뒤, 매칭 조성으로 향조·노트·휘발성을 재구성하고 STUDIO 안전 게이트를 돌립니다. `to_studio_formula()`로 배합기로 바로 전달 | `olfactra_core/gcms.py`, `retention.py`, `examples/gcms_*.csv` |
-| **OLFACTRA RI** | 43개 라이브러리 분자의 **문헌 머무름 지수**(DB-5/HP-5·DB-Wax, Babushok·Linstrom·Zenkevich 2011 NIST) 기준표와 `verified/caution/mismatch/no_ref` 판정·±30 후보 탐색 | `olfactra_core/retention.py` |
+| **OLFACTRA RI** | 53개 라이브러리 분자의 **문헌 머무름 지수**(DB-5/HP-5·DB-Wax, Babushok·Linstrom·Zenkevich 2011 NIST) 기준표와 `verified/caution/mismatch/no_ref` 판정·±30 후보 탐색 | `olfactra_core/retention.py` |
 | **OLFACTRA METHOD** | 지표별 수식·근거·참고문헌·경계를 **측정/유도/휴리스틱**으로 구조화한 레지스트리 — 보고서·API·웹 패널이 같은 내용을 씀 | `olfactra_core/provenance.py` |
 | **PYRFUME 연동** | Keller 2016 · Dravnieks 1985 · Mainland 2015 공개 후각 데이터를 PubChem CID로 매칭해 추천·분자 상세의 근거로 표시 | `olfactra_core/pyrfume.py`, `datasets/pyrfume_olfactra.json` |
 | **유도 물성** | 공개 SMILES에서 계산한 LogP(Crippen)·TPSA(Ertl)와 H-bond/회전 결합 수 — 실측이 아닌 **유도** 값으로 표시 | `olfactra_core/descriptors.py`, `datasets/descriptors_rdkit.json` |
@@ -79,7 +81,7 @@ python -m olfactra_core compare --a forest-breath --b frankincense-rite --volume
 python -m olfactra_core compare --a "linalool=60,cedrol=40" --b "limonene=70,cedrol=30" \
     --product-a edp --product-b reed_diffuser --out compare.md
 python -m olfactra_core provenance --kind heuristic
-python -m olfactra_core --version                     # olfactra 0.4.0
+python -m olfactra_core --version                     # olfactra 0.5.0
 
 # v0.3.0 — GC-MS 조성 분석 · 노트 균형 진단
 python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --volume 100 --load 20
@@ -116,6 +118,7 @@ python -m pytest -q        # pytest 전체 통과, ~10초 (오프라인 전용, 
 - **이 저장소 안의 원본**: `web/index.html` · `web/styles.css` · `web/app.js` · `web/mol3d.js` · `web/data.js`
   (라이브 사이트와 같은 파일입니다. `data.js`는 `tools/build_web_data.py`로 엔진 라이브러리에서
   다시 만들 수 있습니다. 3D 좌표와 도킹 포즈도 이때 RDKit으로 계산되어 함께 들어갑니다.)
+- **v0.5.0 워크벤치**: **STUDIO** 탭에 **아코드 버전 히스토리** 카드가 추가됐습니다 — 아코드별 이름·메모·태그·버전(v1, v2, …)·저장 시각을 기록하고, 이전 버전과의 **원료 비중 Δ·노트 피라미드 Δ·3노선 안전 여유 Δ·물성 Δ**를 즉시 비교(diff)하며, 원하는 버전으로 복원·복제·삭제하고 **아코드 번들 JSON**을 내보내고 불러옵니다. 상단에 **KR | EN** 언어 토글(localStorage 유지, 기본 KR)이 붙어 헤더·탭·주요 라벨·버튼·안전 게이트·RI 배지·버전 비교·빈 상태 문구가 두 언어로 전환됩니다. 정유 라이브러리가 43 → **53개 분자**로 확장(camphene·3-carene·terpinolene·γ-terpinene·α-thujene·borneol·α-cadinol·α-muurolol·α-phellandrene·β-phellandrene — 모두 Babushok et al. 2011 Table 1의 문헌 RI 포함)됐고, JSON은 `schema_version: "0.5.0"`입니다.
 - **v0.4.0 워크벤치**: **GCMS** 탭에 **컬럼 선택기**(`DB-5 / HP-5 비극성` ↔ `DB-WAX 극성`)가 붙어 입력 RI를
   어느 컬럼 상에서 읽을지 고를 수 있고, 매칭 표에 `RI(입력/문헌)`·`RI 검증` 배지(일치·주의·불일치·문헌값 없음),
   미매칭 피크 목록에 `RI 후보 분자(참고용)`가 표시됩니다. **STUDIO** 탭에는 **다중 노선 일괄 비교 카드**
@@ -201,7 +204,7 @@ STUDIO에는 대표 천연 아코드 프리셋 3종(편백 피톤치드·라벤�
 ### 데이터 출처
 
 - 분자의 분자식·분자량·SMILES·PubChem CID는 **PubChem** 공개 레코드에서 가져와
-  RDKit으로 분자식·분자량을 교차 검증했습니다(43개 전부 일치).
+  RDKit으로 분자식·분자량을 교차 검증했습니다(53개 전부 일치).
 - 향조 설명·천연 급원은 공개 향료화학·식물 정유 조성 문헌을 요약한 것입니다.
 - 역사 항목은 헤로도토스·테오프라스토스·플리니우스·플루타르코스·구약성서 등
   **퍼블릭 도메인 1차 문헌**과 공개 박물관·논문 자료에 근거하며, 전승에 불과한

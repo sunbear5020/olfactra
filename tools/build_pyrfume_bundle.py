@@ -7,7 +7,7 @@ Source: **Pyrfume Data** (https://github.com/pyrfume/pyrfume-data, MIT licence,
 Hamel et al. 2024, *Scientific Data*, doi:10.1038/s41597-024-04051-z).
 
 Three public academic odour datasets are reduced to the subset that matches the
-43 fragrance molecules of this library by PubChem CID:
+53 fragrance molecules of this library by PubChem CID:
 
 * ``keller_2016``    — Keller & Vosshall 2016, *BMC Neuroscience* 17:55,
   doi:10.1186/s12868-016-0287-2 — pleasantness / intensity / familiarity (0–100)

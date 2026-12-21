@@ -15,7 +15,11 @@ What is inside
     retention index on a 5 % phenyl methyl-silicone column (DB-5 / HP-5 /
     SE-54)** and on a **polyethylene-glycol column (DB-Wax / HP-Innowax /
     CP-Wax 52 CB)**, both taken from a single public compilation so the numbers
-    are traceable to one table instead of being assembled from memory:
+    are traceable to one table instead of being assembled from memory.  (0.5.0)
+    extends the table to the ten forest / essential-oil constituents added to
+    the library — camphene, 3-carene, terpinolene, γ-terpinene, α-thujene,
+    borneol, α-cadinol, α-muurolol, α-phellandrene, β-phellandrene — each read
+    from its own row of the same Table 1 (no interpolation, no neighbour guess):
 
         Babushok, Linstrom & Zenkevich (2011), *Retention Indices for Frequently
         Reported Compounds of Plant Essential Oils*, J. Phys. Chem. Ref. Data
@@ -206,6 +210,32 @@ RETENTION_INDEX: dict[str, RetentionIndex] = {
     "hinokitiol": RetentionIndex("hinokitiol", None, None,
                                  note_ko="기준표(2011)에 히노키티올 항목이 없습니다."),
     "methyl salicylate": RetentionIndex("methyl salicylate", 1192.9, 1767.8),
+    # --- 0.5.0 expansion: forest / essential-oil constituents added to the library.
+    # Values are the Table 1 averages of the same source (Babushok, Linstrom &
+    # Zenkevich 2011, doi:10.1063/1.3653552): RI(DIMS5P) → db5, RI(PEG) → wax.
+    # Nothing here is interpolated — each compound has its own row in that table.
+    "camphene": RetentionIndex(
+        "camphene", 950.3, 1068.5,
+        note_ko="문헌값은 racemic DL-캄펜(CAS 79-92-5) 기준입니다.",
+        cas_used="79-92-5",
+    ),
+    "3-carene": RetentionIndex(
+        "3-carene", 1011.3, 1146.8,
+        note_ko="문헌 표의 '3-Carene'(δ-3-카렌, CAS 13466-78-9) 기준입니다.",
+        cas_used="13466-78-9",
+    ),
+    "terpinolene": RetentionIndex("terpinolene", 1086.9, 1282.4),
+    "gamma-terpinene": RetentionIndex("gamma-terpinene", 1059.7, 1245.0),
+    "alpha-thujene": RetentionIndex("alpha-thujene", 927.8, 1026.6),
+    "borneol": RetentionIndex(
+        "borneol", 1166.2, 1699.6,
+        note_ko="문헌값은 endo-보르네올 racemic(CAS 507-70-0) 기준입니다.",
+        cas_used="507-70-0",
+    ),
+    "alpha-cadinol": RetentionIndex("alpha-cadinol", 1651.9, 2227.3),
+    "alpha-muurolol": RetentionIndex("alpha-muurolol", 1642.9, 2183.1),
+    "alpha-phellandrene": RetentionIndex("alpha-phellandrene", 1004.1, 1167.7),
+    "beta-phellandrene": RetentionIndex("beta-phellandrene", 1030.0, 1209.3),
 }
 
 BOUNDARY_KO = (
