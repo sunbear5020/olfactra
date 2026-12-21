@@ -2159,7 +2159,7 @@
     function stw(x) { return en ? (STATUS_EN[x] || x) : statusKo(x); }
     if (s.status_before !== s.status_after) {
       lines.push(en ? ("Safety verdict changed from " + stw(s.status_before) + " to " + stw(s.status_after) + ".")
-                    : ("안전 판정이 " + stw(s.status_before) + " → " + stw(s.status_after) + "로 바뀌었습니다."));
+                    : ("안전 판정 변화: " + stw(s.status_before) + " → " + stw(s.status_after) + "."));
     }
     if (Math.abs(s.headroom_delta_pp) >= 1.0) {
       lines.push(en
@@ -2468,8 +2468,10 @@
 
     var scenRows = d.scenarios.map(function (s) {
       return "<tr><td>" + esc(T(s.label_ko, s.label_en)) + '</td><td class="num">' +
-        esc(T(statusShort(s.status_before), STATUS_SHORT_EN[s.status_before] || s.status_before)) + " → " +
-        esc(T(statusShort(s.status_after), STATUS_SHORT_EN[s.status_after] || s.status_after)) +
+        esc(isEn() ? (STATUS_SHORT_EN[s.status_before] || s.status_before)
+                    : (s.status_before === "ok" ? "적합" : (s.status_before === "caution" ? "주의" : "초과"))) + " → " +
+        esc(isEn() ? (STATUS_SHORT_EN[s.status_after] || s.status_after)
+                    : (s.status_after === "ok" ? "적합" : (s.status_after === "caution" ? "주의" : "초과"))) +
         '</td><td class="num">' + fmt(s.headroom_pct_before, 1) + " → " + fmt(s.headroom_pct_after, 1) +
         ' <span class="' + deltaClass(s.headroom_delta_pp) + '">(' + signed(s.headroom_delta_pp, 1) + ")</span></td>" +
         '<td class="num">' + fmt(s.max_load_pct_before, 1) + " → " + fmt(s.max_load_pct_after, 1) +
@@ -2495,8 +2497,7 @@
         '<div class="vd-box"><h5>' + T("3노선 안전 여유 Δ (headroom · 최대 부향률)", "Three-route safety Δ (headroom · max load)") + '</h5><table>' + scenRows + "</table></div>" +
         '<div class="vd-box"><h5>' + T("물성 Δ (질량 가중 평균)", "Property Δ (mass-weighted)") + '</h5><table>' + propRows + "</table></div>" +
       "</div>" +
-      '<ul class="vd-list">' + lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>" +
-      '<p class="tiny-note">' + esc(T(VERSION_BOUNDARY_KO, BOUNDARY_EN.version)) + "</p>";
+      '<ul class="vd-list">' + lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
   }
 
   function renderVersions() {
