@@ -643,7 +643,7 @@ def main() -> int:
           str(html.count("data-en=")))
     check("language toggle in html", 'class="lang-opt' in html and 'data-lang="en"' in html)
     check("version card in html", 'id="studio-versions-card"' in html and 'id="version-diff"' in html)
-    check("asset cache bumped", "app.js?v=25" in html and "styles.css?v=19" in html and "data.js?v=12" in html)
+    check("asset cache bumped", "app.js?v=25" in html and "styles.css?v=20" in html and "data.js?v=12" in html)
 
     # ------------------------------------------------ v0.6.0 assertions
     from olfactra_core import sensitivity as sens_mod
