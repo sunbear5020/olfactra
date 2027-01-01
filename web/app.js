@@ -814,7 +814,7 @@
   function renderStudioProducts() {
     var sel = byId("studio-product");
     sel.innerHTML = D.products.map(function (p) {
-      return '<option value="' + esc(p.id) + '">' + esc(p.name_ko) + " · " + esc(p.name_en) + "</option>";
+      return '<option value="' + esc(p.id) + '">' + esc(isEn() ? p.name_en : p.name_ko + " · " + p.name_en) + "</option>";
     }).join("");
     sel.value = state.studio.product;
   }
@@ -890,6 +890,7 @@
       safety.innerHTML = "<h4>" + T("안전 판정", "Safety verdict") + "</h4><p>" + T("계산할 배합이 없습니다.", "No blend to calculate.") + "</p>";
       renderBalance(null);
       renderScenarios(null);
+      renderSweep(null);
       return;
     }
     summary.innerHTML = [
@@ -917,7 +918,9 @@
     }).join("");
 
     cbody.innerHTML = f.carriers.map(function (c) {
-      return "<tr><td>" + esc(c.c.name) + "</td><td>" + esc(c.c.role) + '</td><td class="num">' +
+      var cname = T(c.c.name, CARRIER_EN[c.c.name] || c.c.name);
+      var crole = T(c.c.role, CARRIER_ROLE_EN[c.c.role] || c.c.role);
+      return "<tr><td>" + esc(cname) + "</td><td>" + esc(crole) + '</td><td class="num">' +
         fmt(c.c.ratio * 100) + '%</td><td class="num">' + fmt(c.vol, 3) + '</td><td class="num">' +
         fmt(c.mass, 3) + "</td></tr>";
     }).join("");
@@ -930,6 +933,7 @@
 
     renderBalance(f);
     renderScenarios(f);
+    renderSweep(f);
 
     var p = propProfile(f);
     var propHost = byId("studio-properties");
@@ -1022,7 +1026,11 @@
       property_profile: propProfile(f),
       allergens: f.allergens,
       warnings: f.warnings,
-      scenarios: evaluateScenarios(state.studio.items)
+      scenarios: evaluateScenarios(state.studio.items),
+      sensitivity: {
+        load_sweep: loadSweep(state.studio.items),
+        material: materialSensitivity(state.studio.items, "skin_edp", 15.0, 1.0)
+      }
     };
     if (D.provenance) bundle.methodology = D.provenance;
     return JSON.stringify(bundle, null, 2);
@@ -1032,7 +1040,9 @@
   var PROV_TABLE_ROWS = [
     ["pubchem_record", "측정"], ["dilution_arithmetic", "유도"], ["safety_gate", "휴리스틱"],
     ["note_pyramid", "휴리스틱"], ["logp_crippen", "유도"], ["tpsa_ertl", "유도"],
-    ["odour_family_vector", "휴리스틱"], ["blend_harmony", "휴리스틱"]
+    ["odour_family_vector", "휴리스틱"], ["blend_harmony", "휴리스틱"],
+    ["multi_scenario_evaluation", "휴리스틱"], ["load_sweep_sensitivity", "휴리스틱"],
+    ["material_sensitivity", "휴리스틱"]
   ];
 
   function provOf(id) {
@@ -1066,7 +1076,7 @@
     var p = propProfile(f);
     var out = [];
     out.push("# OLFACTRA 배합 보고서 — " + f.pt.name_ko, "");
-    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `0.3.0` · MIT License");
+    out.push("- 버전: **OLFACTRA " + D.meta.version + "** · JSON schema `" + D.meta.schema_version + "` · MIT License");
     out.push("- 생성일: " + new Date().toISOString().slice(0, 10));
     out.push("- 제형: **" + f.pt.name_ko + "** (" + f.pt.id + ") · " + fmt(f.vol) + " mL · 부향률 " +
       fmt(f.load) + "% (완성품 " + fmt(f.finishedLoad, 2) + "% w/w)");
@@ -1111,7 +1121,50 @@
       f.warnings.forEach(function (w) { out.push("- " + w); });
       out.push("");
     } else { out.push("주의 사항이 없습니다.", ""); }
-    out.push("## 5. 방법론·출처·경계", "",
+    // v0.6.0 — load sweep & one-material sensitivity (same numbers as the STUDIO card)
+    var sweep = loadSweep(state.studio.items);
+    var mat = materialSensitivity(state.studio.items, "skin_edp", 15.0, 1.0);
+    out.push("## 6. 부향률 스윕 · 원료 민감도 (휴리스틱)", "",
+      "### 6.1 부향률 스윕 — 세 노선 판정·상한 여유", "",
+      "| 노선 | 최대 부향률 % | 주의 전환 부향률 % | 초과 전환 부향률 % | 제약 원료 |",
+      "| --- | ---: | ---: | ---: | --- |");
+    sweep.scenarios.forEach(function (s) {
+      var tp = s.transition_points;
+      function thr(v) { return v == null ? "없음(40%까지 전환 없음)" : fmt(v); }
+      out.push("| " + s.label_ko + " | " + fmt(s.max_load_pct, 1) + " | " + thr(tp.ok_to_caution) + " | " + thr(tp.caution_to_over) + " | " + (s.bottleneck_material || "—") + " |");
+    });
+    out.push("", "| 부향률 % | " + sweep.scenarios.map(function (s) { return s.label_ko; }).join(" | ") + " |",
+      "| ---: | " + sweep.scenarios.map(function () { return "---"; }).join(" | ") + " |");
+    sweep.loads.forEach(function (load, i) {
+      var cells = sweep.scenarios.map(function (s) {
+        var p = s.points[i];
+        return p.status_ko + " · 사용률 " + fmt(p.max_cap_ratio, 2) + " · 여유 " + fmt(p.headroom_pct, 1) + "%";
+      });
+      out.push("| " + fmt(load) + " | " + cells.join(" | ") + " |");
+    });
+    out.push("", sweep.summary.summary_ko, "", "> **부향률 스윕 경계** — " + sweep.boundary_ko, "");
+    if (mat) {
+      var b0 = mat.base;
+      out.push("### 6.2 원료 민감도 — 원료 1종 ±" + fmt(mat.delta_pct) + " %p 섭동", "",
+        "기준: " + mat.scenario_label_ko + " · 부향률 " + fmt(mat.load_pct) + "% · 최대 상한 사용률 " + fmt(b0.max_cap_ratio, 3) +
+        " · 상한 여유 " + fmt(b0.headroom_pct, 1) + "% · 제약 원료 " + (b0.bottleneck_material || "—") +
+        " · 평균 MW " + fmt(b0.mean_mw, 2) + " · LogP " + fmt(b0.mean_logp, 2) + " · TPSA " + fmt(b0.mean_tpsa, 2) +
+        " · 평균 휘발성 " + fmt(b0.mean_volatility, 4), "",
+        "| 원료 | 비중 % | 노트 | Δ상한 사용률 (+/−) | Δ상한 여유 %p (+/−) | Δ탑/미들/베이스 %p (+) | ΔMW (+) | ΔLogP (+) | ΔTPSA (+) | Δ휘발성 (+) |",
+        "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: |");
+      mat.rows.forEach(function (r) {
+        if (!r.plus) return;
+        var dp = r.plus.delta, dm = r.minus ? r.minus.delta : null;
+        out.push("| " + r.name_ko + " (" + r.name + ") | " + fmt(r.share_pct) + " | " + NOTE_LABEL[r.note] + " | " +
+          fmtSigned(dp.max_cap_ratio, 3) + " / " + fmtSigned(dm ? dm.max_cap_ratio : null, 3) + " | " +
+          fmtSigned(dp.headroom_pct, 1) + " / " + fmtSigned(dm ? dm.headroom_pct : null, 1) + " | " +
+          fmtSigned(dp.note_share_pct.top, 2) + " / " + fmtSigned(dp.note_share_pct.middle, 2) + " / " + fmtSigned(dp.note_share_pct.base, 2) + " | " +
+          fmtSigned(dp.mean_mw, 2) + " | " + fmtSigned(dp.mean_logp, 2) + " | " + fmtSigned(dp.mean_tpsa, 2) + " | " + fmtSigned(dp.mean_volatility, 4) + " |");
+      });
+      out.push("", "최대 상한 사용률을 가장 크게 바꾸는 원료: **" + (mat.summary.driver_material || "—") + "** (±" + fmt(mat.delta_pct) + " %p에서 |Δ| " + fmt(mat.summary.driver_abs_max_cap_ratio_delta, 3) + ").", "",
+        "> **원료 민감도 경계** — " + mat.boundary_ko, "");
+    }
+    out.push("## 7. 방법론·출처·경계", "",
       "근거 등급: **측정** = 공개 데이터셋·레코드의 실측값, **유도·계산** = 공개 입력에서 정해진 방법으로 계산한 값, " +
       "**휴리스틱** = 측정 대상이 없는 규칙 기반 지표.", "",
       provTableMarkdown(PROV_TABLE_ROWS.map(function (x) { return x[0]; })), "");
@@ -1119,7 +1172,7 @@
     if (boundary("safety")) out.push("> **안전 경계** — " + boundary("safety"), "");
     if (boundary("model")) out.push("> **모델 경계** — " + boundary("model"), "");
     out.push("### 참고문헌", "", provRefsMarkdown(), "");
-    out.push("## 6. 재현", "", "```bash",
+    out.push("## 8. 재현", "", "```bash",
       "python -m olfactra_core formulate --product " + f.pt.id + " --volume " + fmt(f.vol) +
       " --load " + fmt(f.load) + " --accord \"" +
       f.rows.map(function (r) { return r.m.id + "=" + fmt(r.share, 2); }).join(",") + "\" --out report.md",
@@ -2037,7 +2090,7 @@
       var outside = s.outside_bands.length ? esc(s.outside_bands.join(", ")) : '<span style="color:var(--muted)">—</span>';
       var ptName = (PRODUCT[s.product_type] && prodName(PRODUCT[s.product_type])) || s.product_type_name_ko;
       return "<tr class=\"scenario-row " + s.status + "\">" +
-        "<td><b>" + esc(T(s.label_ko, s.label_en)) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(s.ifra_category) + "</span></td>" +
+        "<td><b>" + esc(T(s.label_ko, s.label_en)) + "</b><br><span class=\"mono\" style=\"color:var(--muted)\">" + esc(T(s.ifra_category, IFRA_EN[s.ifra_category] || s.ifra_category)) + "</span></td>" +
         '<td>' + esc(ptName) + "</td>" +
         '<td class="num">' + fmt(s.load_pct) + "%</td>" +
         '<td><span class="status-pill ' + s.status + '">' + esc(statusKo(s.status)) + "</span></td>" +
@@ -2053,6 +2106,387 @@
       "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
       '<p class="balance-meta">' + esc(T(res.summary.summary_ko, res.summary.summary_en)) + "</p>" +
       '<p class="tiny-note">' + esc(boundaryText("scenario", res.boundary_ko)) + "</p>";
+  }
+
+  /* ============================================== SWEEP & SENSITIVITY (v0.6) */
+  // Mirrors olfactra_core.sensitivity: the same buildFormula arithmetic as STUDIO
+  // and the three-route comparison, swept over a load grid and perturbed one
+  // material at a time.  Everything here is the heuristic working gate, not IFRA.
+  var SWEEP_LOADS = [0.5, 1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40];
+  var SWEEP_MAX_LOAD = 40;
+  var SWEEP_MIN_LOAD = 0.01;
+  var SWEEP_COLORS = { skin_leave_on: "#B4532A", ambient_diffuser: "#2F6F73", forest_card: "#6E8B57" };
+  var SWEEP_BOUNDARY_KO = "부향률 스윕과 임계 부향률은 STUDIO·다중 노선 평가와 같은 계량 모델(휴리스틱 안전 게이트와 제품 권장 부향률)을 부향률 격자에서 다시 계산한 값입니다. 판정 전환은 모델 판정의 전환이며 IFRA 인증·규제 판단·화장품 안전성 평가가 아닙니다. 40% 안에서 전환이 없으면 없는 것으로 보고합니다.";
+  var SWEEP_BOUNDARY_EN = "The load sweep and its transition loads recompute the same dilution model used by STUDIO and the three-route comparison (a heuristic safety gate plus each product's recommended load) over a load grid. A verdict flip is a flip of that model, not an IFRA certificate, a regulatory judgement or a cosmetics safety assessment. A transition that does not occur up to 40% is reported as absent.";
+  var SENS_BOUNDARY_KO = "원료 민감도는 조성에서 원료 한 종을 ±delta %p만큼 움직여 정규화한 뒤 같은 계량 모델로 다시 계산한 산술 차이입니다. 상한·작업 범위는 휴리스틱이고 평균 MW·LogP·TPSA는 구조 계산 유도 물성이며 평균 휘발성은 노트·분자량 기반 휴리스틱 지수입니다. 향의 좋음·지속시간·안전성을 보장하지 않으며 IFRA 인증·규제 판단·안전성 평가를 대체하지 않습니다.";
+  var SENS_BOUNDARY_EN = "Material sensitivity moves one material by ±delta pp of the concentrate, re-normalises the accord and recomputes the same dilution model; it is an arithmetic difference. Ceilings and working bands are heuristics, mean MW / LogP / TPSA are derived descriptors, and mean volatility is a note- and MW-based heuristic index. It does not guarantee how pleasant, long-lasting or safe the blend is and does not replace an IFRA certificate, regulatory judgement or cosmetics safety assessment.";
+  var SCENARIO_ALIASES = { skin_edp: "skin_leave_on", skin: "skin_leave_on", skin_leave_on: "skin_leave_on", edp: "skin_leave_on",
+    ambient: "ambient_diffuser", ambient_diffuser: "ambient_diffuser", diffuser: "ambient_diffuser", reed_diffuser: "ambient_diffuser",
+    forest: "forest_card", forest_card: "forest_card", scent_card: "forest_card", card: "forest_card" };
+  var CARRIER_EN = { "다이프로필렌글리콜(DPG)": "Dipropylene glycol (DPG)", "아이소프로필 미리스테이트(IPM)": "Isopropyl myristate (IPM)", "에탄올 95%": "Ethanol 95%", "정제수": "Purified water", "호호바 오일": "Jojoba oil", "분획 코코넛 오일": "Fractionated coconut oil", "비즈왁스": "Beeswax" };
+  var CARRIER_ROLE_EN = { "점도·발향 조절": "Viscosity · diffusion control", "피부·표면 안전성이 높은 캐리어": "Mild carrier with good skin/surface safety", "초기 발향": "Top-note lift", "용해·건조": "Solubilise · quick dry", "자극 완화": "Soften irritation", "용해": "Solubilise", "섬유 잔류 최소화": "Minimise residue on fabric", "용해·발향": "Solubilise · diffuse", "안정성 높은 액체 왁스": "Stable liquid wax", "가벼운 발림성": "Light skin feel", "연화·피부 친화": "Softening · skin-friendly", "형태 유지": "Structure", "희석·신속 건조": "Dilute · rapid dry" };
+  var IFRA_EN = { "IFRA Cat.4 (fine fragrance, leave-on)": "IFRA Cat.4 (fine fragrance, leave-on)", "IFRA Cat.10A (air care, 비에어로졸)": "IFRA Cat.10A (air care, non-aerosol)", "평가용 시향지 — IFRA 제품 범주 밖": "Evaluation scent card — outside IFRA product categories" };
+  var SWEEP_STATE = { sweep: null, material: null, svg: "" };
+
+  function roundTo(v, d) { var m = Math.pow(10, d); return Math.round(v * m) / m; }
+  function scenarioDef(id) {
+    var list = D.scenarios || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function resolveScenario(name) {
+    var key = String(name == null ? "skin_edp" : name).trim().toLowerCase();
+    var sid = SCENARIO_ALIASES[key];
+    if (!sid) throw new Error("unknown scenario: " + name);
+    return scenarioDef(sid);
+  }
+
+  function sweepTransition(items, s, targets) {
+    function hit(load) {
+      var f = buildFormula(s.product_type, s.volume_ml, load, items);
+      return !!f && targets.indexOf(f.status) >= 0;
+    }
+    if (!hit(SWEEP_MAX_LOAD)) return null;
+    if (hit(SWEEP_MIN_LOAD)) return SWEEP_MIN_LOAD;
+    var a = SWEEP_MIN_LOAD, b = SWEEP_MAX_LOAD;
+    for (var i = 0; i < 48; i++) {
+      var mid = (a + b) / 2;
+      if (hit(mid)) b = mid; else a = mid;
+    }
+    return b;
+  }
+
+  function sweepTransitionPoints(items, s) {
+    var nonOk = sweepTransition(items, s, ["caution", "over"]);
+    var over = sweepTransition(items, s, ["over"]);
+    var okToCaution = null;
+    if (nonOk != null && !(over != null && nonOk >= over - 1e-6)) okToCaution = Math.round(nonOk * 100) / 100;
+    return { ok_to_caution: okToCaution, caution_to_over: over == null ? null : Math.round(over * 100) / 100 };
+  }
+
+  function loadSweep(items, loads) {
+    var grid = (loads && loads.length ? loads.map(Number) : SWEEP_LOADS.slice())
+      .filter(function (x) { return x > 0; })
+      .filter(function (v, i, a) { return a.indexOf(v) === i; })
+      .sort(function (a, b) { return a - b; });
+    var rows = (D.scenarios || []).map(function (s) {
+      var points = grid.map(function (load) {
+        var f = buildFormula(s.product_type, s.volume_ml, load, items);
+        if (!f) return null;
+        var worst = null;
+        f.rows.forEach(function (r) { if (!worst || r.ratio > worst.ratio) worst = r; });
+        var ratio = worst ? worst.ratio : 0;
+        return {
+          load_pct: load, finished_load_pct_ww: roundTo(f.finishedLoad, 3),
+          status: f.status, status_ko: statusKo(f.status),
+          max_cap_ratio: roundTo(ratio, 3), headroom_pct: roundTo(Math.max(0, 1 - ratio) * 100, 1),
+          bottleneck_material: worst ? molName(worst.m) : null,
+          bottleneck_molecule: worst ? worst.m.id : null,
+          within_recommended_load: load >= s.recommended_load_pct.min && load <= s.recommended_load_pct.max
+        };
+      }).filter(Boolean);
+      var probe = buildFormula(s.product_type, s.volume_ml, s.load_pct, items);
+      var worstD = null;
+      if (probe) probe.rows.forEach(function (r) { if (!worstD || r.ratio > worstD.ratio) worstD = r; });
+      return {
+        id: s.id, label_ko: s.label_ko, label_en: s.label_en, ifra_category: s.ifra_category,
+        purpose_ko: s.purpose_ko, product_type: s.product_type,
+        product_type_name_ko: s.product_type_name_ko, exposure: s.exposure, cap_scale: s.cap_scale,
+        volume_ml: s.volume_ml, default_load_pct: s.load_pct,
+        recommended_load_pct: s.recommended_load_pct,
+        max_load_pct: probe ? maxLoadFor(probe) : null,
+        bottleneck_material: worstD ? molName(worstD.m) : null,
+        bottleneck_molecule: worstD ? worstD.m.id : null,
+        transition_points: sweepTransitionPoints(items, s),
+        points: points
+      };
+    });
+    var binding = null;
+    rows.forEach(function (r) { if (!binding || r.max_load_pct < binding.max_load_pct) binding = r; });
+    function thr(v, en) {
+      if (v == null) return en ? "none (no transition up to 40%)" : "없음(40% 안에서 전환 없음)";
+      return fmt(v) + "%";
+    }
+    var summary = {
+      binding_scenario: binding ? binding.id : null,
+      binding_scenario_ko: binding ? binding.label_ko : null,
+      binding_scenario_en: binding ? binding.label_en : null,
+      lowest_max_load_pct: binding ? binding.max_load_pct : null,
+      summary_ko: "", summary_en: ""
+    };
+    if (binding) {
+      var tp = binding.transition_points;
+      summary.summary_ko = "이 조성으로 상한을 지키며 넣을 수 있는 부향률은 " + binding.label_ko +
+        "에서 가장 낮고 (" + fmt(binding.max_load_pct) + "%), 격자 0.5–40%에서 판정이 주의로 바뀌는 부향률은 " +
+        thr(tp.ok_to_caution, false) + ", 상한 초과로 바뀌는 부향률은 " + thr(tp.caution_to_over, false) +
+        "입니다(판정 전환은 원료 상한과 제품 권장 부향률 상한을 함께 따릅니다).";
+      summary.summary_en = "The lowest load that keeps this composition inside every ceiling is on " +
+        binding.label_en + " (" + fmt(binding.max_load_pct) + "%). Across the 0.5–40% grid the verdict turns to caution at " +
+        thr(tp.ok_to_caution, true) + " and to over ceiling at " + thr(tp.caution_to_over, true) +
+        " on that route (the verdict follows both the material ceilings and the product's recommended load maximum).";
+    }
+    return { schema_version: D.meta.schema_version, loads: grid, max_sweep_load_pct: SWEEP_MAX_LOAD,
+      thresholds: { caution_ratio: 0.6, over_ratio: 1.0 }, scenarios: rows, summary: summary,
+      boundary_ko: SWEEP_BOUNDARY_KO, boundary_en: SWEEP_BOUNDARY_EN };
+  }
+
+  function sensMetrics(f) {
+    var worst = null;
+    f.rows.forEach(function (r) { if (!worst || r.ratio > worst.ratio) worst = r; });
+    var ratio = worst ? worst.ratio : 0;
+    var wsum = 0, mw = 0, lp = 0, tp = 0, vol = 0;
+    f.rows.forEach(function (r) {
+      var w = r.neatMass; wsum += w;
+      mw += r.m.molecular_weight * w;
+      lp += (r.m.logp == null ? 0 : r.m.logp) * w;
+      tp += (r.m.tpsa == null ? 0 : r.m.tpsa) * w;
+      vol += (r.share / 100) * (r.m.volatility || 0);
+    });
+    function mean(v) { return wsum ? v / wsum : 0; }
+    return {
+      status: f.status,
+      max_cap_ratio: roundTo(ratio, 3),
+      headroom_pct: roundTo(Math.max(0, 1 - ratio) * 100, 1),
+      bottleneck_material: worst ? molName(worst.m) : null,
+      bottleneck_molecule: worst ? worst.m.id : null,
+      note_share_pct: { top: roundTo((f.balance.top || 0) * 100, 2), middle: roundTo((f.balance.middle || 0) * 100, 2), base: roundTo((f.balance.base || 0) * 100, 2) },
+      mean_mw: roundTo(mean(mw), 2), mean_logp: roundTo(mean(lp), 2), mean_tpsa: roundTo(mean(tp), 2),
+      mean_volatility: roundTo(vol, 4)
+    };
+  }
+
+  function sensDelta(base, moved) {
+    return {
+      max_cap_ratio: roundTo(moved.max_cap_ratio - base.max_cap_ratio, 3),
+      headroom_pct: roundTo(moved.headroom_pct - base.headroom_pct, 1),
+      note_share_pct: { top: roundTo(moved.note_share_pct.top - base.note_share_pct.top, 2),
+        middle: roundTo(moved.note_share_pct.middle - base.note_share_pct.middle, 2),
+        base: roundTo(moved.note_share_pct.base - base.note_share_pct.base, 2) },
+      mean_mw: roundTo(moved.mean_mw - base.mean_mw, 2),
+      mean_logp: roundTo(moved.mean_logp - base.mean_logp, 2),
+      mean_tpsa: roundTo(moved.mean_tpsa - base.mean_tpsa, 2),
+      mean_volatility: roundTo(moved.mean_volatility - base.mean_volatility, 4),
+      status: moved.status, status_changed: moved.status !== base.status,
+      bottleneck_material: moved.bottleneck_material
+    };
+  }
+
+  function materialSensitivity(items, scenario, loadPct, deltaPct) {
+    var sc = resolveScenario(scenario);
+    var load = (loadPct == null) ? sc.load_pct : Number(loadPct);
+    var delta = (deltaPct == null) ? 1 : Number(deltaPct);
+    var norm = normalisedItems(items).filter(function (it) { return it.share > 0 && MOL[it.id]; });
+    var baseF = buildFormula(sc.product_type, sc.volume_ml, load, norm);
+    if (!baseF) return null;
+    var base = sensMetrics(baseF);
+    var rows = [];
+    norm.forEach(function (it) {
+      var m = MOL[it.id];
+      var row = { id: it.id, name_ko: m.name_ko, name: m.name, note: m.note,
+        share_pct: roundTo(it.share, 2), plus: null, minus: null };
+      [ ["plus", delta], ["minus", -delta] ].forEach(function (pair) {
+        var movedShare = it.share + pair[1];
+        if (movedShare <= 0) return;
+        var acc = norm.map(function (x) { return { id: x.id, share: x.id === it.id ? movedShare : x.share }; });
+        var f = buildFormula(sc.product_type, sc.volume_ml, load, acc);
+        if (!f) return;
+        var met = sensMetrics(f);
+        row[pair[0]] = Object.assign({}, met, { delta: sensDelta(base, met) });
+      });
+      rows.push(row);
+    });
+    function effect(r) {
+      var v = 0;
+      ["plus", "minus"].forEach(function (k) { if (r[k]) v = Math.max(v, Math.abs(r[k].delta.max_cap_ratio)); });
+      return v;
+    }
+    rows.sort(function (a, b) {
+      var d = effect(b) - effect(a);
+      if (Math.abs(d) > 1e-12) return d;
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+    var driver = rows.length ? rows[0] : null;
+    return {
+      schema_version: D.meta.schema_version, scenario: sc.id,
+      scenario_label_ko: sc.label_ko, scenario_label_en: sc.label_en,
+      product_type: sc.product_type, volume_ml: sc.volume_ml, load_pct: load, delta_pct: delta,
+      base: base, rows: rows,
+      summary: { driver_material: driver ? driver.name_ko : null,
+        driver_molecule: driver ? driver.id : null,
+        driver_abs_max_cap_ratio_delta: driver ? roundTo(effect(driver), 3) : 0 },
+      boundary_ko: SENS_BOUNDARY_KO, boundary_en: SENS_BOUNDARY_EN
+    };
+  }
+
+  function fmtSigned(v, d) {
+    if (v == null || isNaN(v)) return "—";
+    return (Number(v) > 0 ? "+" : "") + Number(v).toFixed(d);
+  }
+
+  var SWEEP_SHORT = {
+    skin_leave_on: { ko: "피부 도포 (EDP)", en: "Skin leave-on (EDP)" },
+    ambient_diffuser: { ko: "공간 디퓨징", en: "Ambient diffuser" },
+    forest_card: { ko: "산림 시향지", en: "Forest scent card" }
+  };
+
+  // self-contained SVG (also the download source): load (%) vs max ceiling usage ratio
+  function sweepSvg(res, lang) {
+    var en = (lang || state.lang) === "en";
+    var W = 760, H = 360, Lx = 58, Rx = 148, Ty = 34, By = 50;
+    var pw = W - Lx - Rx, ph = H - Ty - By;
+    var maxLoad = res.max_sweep_load_pct || 40;
+    var ymax = 1.25;
+    res.scenarios.forEach(function (s) { s.points.forEach(function (p) { ymax = Math.max(ymax, p.max_cap_ratio); }); });
+    ymax = Math.max(1.25, ymax * 1.08);
+    function X(v) { return Lx + (v / maxLoad) * pw; }
+    function Y(v) { return Ty + ph - (Math.min(v, ymax) / ymax) * ph; }
+    var o = [];
+    o.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(en ? "Load sweep: max ceiling usage by fragrance load on three exposure routes" : "부향률 스윕: 세 노선의 최대 상한 사용률 곡선") + '" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans KR,Roboto,sans-serif">');
+    o.push('<rect width="' + W + '" height="' + H + '" fill="#ffffff"/>');
+    o.push('<text x="' + Lx + '" y="20" font-size="13" font-weight="600" fill="#141413">' + esc(en ? "Load sweep — max ceiling usage on three routes" : "부향률 스윕 — 세 노선의 최대 상한 사용률과 판정 임계선") + '</text>');
+    // over-ceiling shading
+    o.push('<rect x="' + Lx + '" y="' + Y(ymax).toFixed(1) + '" width="' + pw + '" height="' + (Y(1) - Y(ymax)).toFixed(1) + '" fill="#A33A22" opacity="0.05"/>');
+    // y grid
+    var yStep = ymax > 2.4 ? 0.5 : 0.2;
+    for (var yv = 0; yv <= ymax + 1e-9; yv += yStep) {
+      var yy = Y(yv);
+      o.push('<line x1="' + Lx + '" y1="' + yy.toFixed(1) + '" x2="' + (Lx + pw) + '" y2="' + yy.toFixed(1) + '" stroke="#E4E1D8" stroke-width="1"/>');
+      o.push('<text x="' + (Lx - 6) + '" y="' + (yy + 3.5).toFixed(1) + '" font-size="10" fill="#6B6A64" text-anchor="end">' + yv.toFixed(1) + '</text>');
+    }
+    // x grid
+    [0, 5, 10, 15, 20, 25, 30, 35, 40].forEach(function (xv) {
+      if (xv > maxLoad) return;
+      var xx = X(xv);
+      o.push('<line x1="' + xx.toFixed(1) + '" y1="' + Ty + '" x2="' + xx.toFixed(1) + '" y2="' + (Ty + ph) + '" stroke="#E4E1D8" stroke-width="1"/>');
+      o.push('<text x="' + xx.toFixed(1) + '" y="' + (Ty + ph + 15) + '" font-size="10" fill="#6B6A64" text-anchor="middle">' + xv + '</text>');
+    });
+    // thresholds
+    o.push('<line x1="' + Lx + '" y1="' + Y(1).toFixed(1) + '" x2="' + (Lx + pw) + '" y2="' + Y(1).toFixed(1) + '" stroke="#A33A22" stroke-width="1.2"/>');
+    o.push('<line x1="' + Lx + '" y1="' + Y(0.6).toFixed(1) + '" x2="' + (Lx + pw) + '" y2="' + Y(0.6).toFixed(1) + '" stroke="#B8860B" stroke-width="1.1" stroke-dasharray="5 4"/>');
+    o.push('<text x="' + (Lx + 4) + '" y="' + (Y(1) - 4).toFixed(1) + '" font-size="10" fill="#A33A22">' + esc(en ? "ceiling 100% · over" : "상한 100% · 초과") + '</text>');
+    o.push('<text x="' + (Lx + 4) + '" y="' + (Y(0.6) - 4).toFixed(1) + '" font-size="10" fill="#B8860B">' + esc(en ? "caution 60%" : "주의 60%") + '</text>');
+    // lines
+    var annotated = {};
+    res.scenarios.forEach(function (s, idx) {
+      var color = SWEEP_COLORS[s.id] || "#555555";
+      var pts = s.points.map(function (p) { return X(p.load_pct).toFixed(1) + ',' + Y(p.max_cap_ratio).toFixed(1); }).join(' ');
+      o.push('<polyline class="sweep-line" data-scenario="' + esc(s.id) + '" fill="none" stroke="' + color + '" stroke-width="2" points="' + pts + '"/>');
+      s.points.forEach(function (p) {
+        o.push('<circle cx="' + X(p.load_pct).toFixed(1) + '" cy="' + Y(p.max_cap_ratio).toFixed(1) + '" r="2.4" fill="' + color + '"/>');
+      });
+      var last = s.points[s.points.length - 1];
+      var shortLabel = (SWEEP_SHORT[s.id] || { ko: s.label_ko, en: s.label_en });
+      var ly = Ty + 16 + idx * 30;
+      o.push('<line x1="' + (Lx + pw + 8) + '" y1="' + (ly - 3) + '" x2="' + (Lx + pw + 20) + '" y2="' + (ly - 3) + '" stroke="' + color + '" stroke-width="2.4"/>');
+      o.push('<text x="' + (Lx + pw + 24) + '" y="' + ly + '" font-size="10" fill="#141413">' + esc(en ? shortLabel.en : shortLabel.ko) + '</text>');
+      if (last) {
+        o.push('<text x="' + (Lx + pw + 24) + '" y="' + (ly + 11) + '" font-size="8.5" fill="#6B6A64" font-family="ui-monospace,monospace">' + esc(fmt(last.max_cap_ratio, 2) + " @ " + fmt(last.load_pct) + "%") + '</text>');
+        if (!annotated[s.bottleneck_material]) {
+          annotated[s.bottleneck_material] = true;
+          o.push('<text x="' + (X(last.load_pct) - 4).toFixed(1) + '" y="' + (Y(last.max_cap_ratio) - 7).toFixed(1) + '" font-size="9.5" fill="' + color + '" text-anchor="end">' + esc((en ? "binding: " : "제약: ") + s.bottleneck_material) + '</text>');
+        }
+      }
+    });
+    // axis labels
+    o.push('<text x="' + (Lx + pw / 2).toFixed(1) + '" y="' + (H - 12) + '" font-size="10.5" fill="#3C3A35" text-anchor="middle">' + esc(en ? "Fragrance load (% of finished bottle)" : "부향률 (% of finished bottle)") + '</text>');
+    o.push('<text x="14" y="' + (Ty + ph / 2).toFixed(1) + '" font-size="10.5" fill="#3C3A35" text-anchor="middle" transform="rotate(-90 14 ' + (Ty + ph / 2).toFixed(1) + ')">' + esc(en ? "Max ceiling usage (ratio)" : "최대 상한 사용률 (ratio)") + '</text>');
+    o.push('<text x="' + Lx + '" y="' + (H - 1) + '" font-size="8" fill="#6B6A64">' + esc("OLFACTRA v" + D.meta.version + " · MIT · FEI · HEL Lab  |  " + (en ? "heuristic working gate · not an IFRA certificate" : "휴리스틱 작업 기준 · IFRA 인증 아님")) + '</text>');
+    o.push('</svg>');
+    return o.join("");
+  }
+
+  function renderSweep(f) {
+    var chart = byId("sweep-chart");
+    var trans = byId("sweep-transitions");
+    var sensHost = byId("sensitivity-table");
+    var boundary = byId("sweep-boundary");
+    if (!f) {
+      SWEEP_STATE.sweep = null; SWEEP_STATE.material = null; SWEEP_STATE.svg = "";
+      if (chart) chart.innerHTML = "";
+      if (trans) trans.innerHTML = "";
+      if (sensHost) sensHost.innerHTML = "";
+      if (boundary) boundary.textContent = T("원료를 추가하면 부향률 스윕과 민감도가 계산됩니다.", "Add materials to compute the load sweep and sensitivity.");
+      return;
+    }
+    var res = loadSweep(state.studio.items);
+    var mat = materialSensitivity(state.studio.items, "skin_edp", 15.0, 1.0);
+    SWEEP_STATE.sweep = res; SWEEP_STATE.material = mat;
+    SWEEP_STATE.svg = sweepSvg(res, state.lang);
+    if (chart) chart.innerHTML = SWEEP_STATE.svg;
+    if (!mat) return;
+    if (trans) {
+      var rows = res.scenarios.map(function (s) {
+        var tp = s.transition_points;
+        function thr(v) { return v == null ? '<span style="color:var(--muted)">' + T("없음", "none") + '</span>' : fmt(v) + "%"; }
+        return '<tr><td><b>' + esc(T(s.label_ko, s.label_en)) + '</b></td>' +
+          '<td class="num">' + fmt(s.max_load_pct, 1) + '%</td>' +
+          '<td class="num">' + thr(tp.ok_to_caution) + '</td>' +
+          '<td class="num">' + thr(tp.caution_to_over) + '</td>' +
+          '<td>' + esc(s.bottleneck_material || "—") + '</td></tr>';
+      }).join("");
+      trans.innerHTML = '<div class="table-wrap"><table class="data-table compact sweep-table"><thead><tr>' +
+        '<th>' + T("노선", "Route") + '</th><th class="num">' + T("최대 부향률", "Max load") + '</th>' +
+        '<th class="num">' + T("주의 전환 부향률", "→ caution at") + '</th><th class="num">' + T("초과 전환 부향률", "→ over at") + '</th>' +
+        '<th>' + T("제약 원료", "Binding material") + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<p class="balance-meta">' + esc(T(res.summary.summary_ko, res.summary.summary_en)) + '</p>';
+    }
+    if (sensHost) {
+      var base = mat.base;
+      var head = ' <span class="tag-heuristic">' + T("휴리스틱", "Heuristic") + '</span>';
+      var body = mat.rows.map(function (r) {
+        var plus = r.plus, minus = r.minus;
+        if (!plus) return "";
+        var dp = plus.delta, dm = minus ? minus.delta : null;
+        var nd = dp.note_share_pct;
+        return '<tr><td><b>' + esc(molName(r)) + '</b><br><span class="mono" style="color:var(--muted)">' + esc(isEn() ? r.id : r.name) + '</span></td>' +
+          '<td class="num">' + fmt(r.share_pct, 2) + '%</td>' +
+          '<td><span class="note-tag" data-note="' + r.note + '">' + esc(noteLabel(r.note)) + '</span></td>' +
+          '<td class="num">' + fmtSigned(dp.max_cap_ratio, 3) + ' / ' + fmtSigned(dm ? dm.max_cap_ratio : null, 3) + '</td>' +
+          '<td class="num">' + fmtSigned(dp.headroom_pct, 1) + ' / ' + fmtSigned(dm ? dm.headroom_pct : null, 1) + '</td>' +
+          '<td class="num">' + fmtSigned(nd.top, 2) + ' / ' + fmtSigned(nd.middle, 2) + ' / ' + fmtSigned(nd.base, 2) + '</td>' +
+          '<td class="num">' + fmtSigned(dp.mean_mw, 2) + ' / ' + fmtSigned(dp.mean_logp, 2) + ' / ' + fmtSigned(dp.mean_tpsa, 2) + ' / ' + fmtSigned(dp.mean_volatility, 4) + '</td></tr>';
+      }).join("");
+      sensHost.innerHTML = '<h4>' + T("원료 민감도 — 원료 1종 ±", "Material sensitivity — one material ±") + fmt(mat.delta_pct) + ' %p' + head + '</h4>' +
+        '<p class="balance-meta">' + esc(T("기준: ", "Base: ") + T(mat.scenario_label_ko, mat.scenario_label_en) + T(" · 부향률 ", " · load ") + fmt(mat.load_pct) + '%' +
+          T(" · 최대 상한 사용률 ", " · max ceiling usage ") + fmt(base.max_cap_ratio, 3) + T(" · 상한 여유 ", " · headroom ") + fmt(base.headroom_pct, 1) + '%' +
+          T(" · 제약 원료 ", " · binding ") + (base.bottleneck_material || "—")) + '</p>' +
+        '<div class="table-wrap"><table class="data-table compact sensitivity-table"><thead><tr>' +
+        '<th>' + T("원료", "Material") + '</th><th class="num">' + T("비중", "Share") + '</th><th>' + T("노트", "Note") + '</th>' +
+        '<th class="num">' + T("Δ상한 사용률 (+/−)", "Δceiling usage (+/−)") + '</th>' +
+        '<th class="num">' + T("Δ상한 여유 %p (+/−)", "Δheadroom pp (+/−)") + '</th>' +
+        '<th class="num">' + T("Δ탑/미들/베이스 %p (+)", "Δtop/mid/base pp (+)") + '</th>' +
+        '<th class="num">' + T("ΔMW / LogP / TPSA / 휘발성 (+)", "ΔMW / LogP / TPSA / volatility (+)") + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+        '<p class="balance-meta">' + esc(T("최대 상한 사용률을 가장 크게 바꾸는 원료: ", "Largest driver of ceiling usage: ") + (mat.summary.driver_molecule ? molName(MOL[mat.summary.driver_molecule]) : (mat.summary.driver_material || "—")) + ' (±' + fmt(mat.delta_pct) + T(" %p · |Δ| ", " pp · |Δ| ") + fmt(mat.summary.driver_abs_max_cap_ratio_delta, 3) + ')') + '</p>';
+    }
+    if (boundary) boundary.textContent = T(res.boundary_ko, res.boundary_en) + " " + T(mat.boundary_ko, mat.boundary_en);
+  }
+
+  function downloadSweepSvg() {
+    if (!SWEEP_STATE.svg) return;
+    download("olfactra_load_sweep.svg", SWEEP_STATE.svg, "image/svg+xml;charset=utf-8");
+  }
+
+  function downloadSweepPng() {
+    if (!SWEEP_STATE.svg) return;
+    var svg = SWEEP_STATE.svg;
+    var img = new Image();
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement("canvas");
+      canvas.width = 760 * scale; canvas.height = 360 * scale;
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(function (blob) {
+        if (!blob) return;
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = "olfactra_load_sweep@2x.png";
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);
+      }, "image/png");
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
 
   /* -------------------------------------------- presets & accord versions (0.5) */
@@ -3500,7 +3934,7 @@
     var prodSel = byId("gcms-product");
     if (prodSel) {
       prodSel.innerHTML = D.products.map(function (p) {
-        return '<option value="' + esc(p.id) + '">' + esc(p.name_ko) + " · " + esc(p.name_en) + "</option>";
+        return '<option value="' + esc(p.id) + '">' + esc(isEn() ? p.name_en : p.name_ko) + "</option>";
       }).join("");
       prodSel.value = state.gcms.product;
     }
@@ -3619,6 +4053,8 @@
     on(byId("studio-copy"), "click", function () {
       var f = formulate(); if (f) copyRecipe(f);
     });
+    on(byId("sweep-svg-dl"), "click", downloadSweepSvg);
+    on(byId("sweep-png-dl"), "click", downloadSweepPng);
 
     renderGcmsControls();
     on(byId("gcms-column"), "change", function (e) {
@@ -3787,6 +4223,15 @@
     onVersionAction: onVersionAction,
     exportHistoryBundle: exportHistoryBundle,
     importHistoryBundle: importHistoryBundle,
+    // v0.6.0 — load sweep & material sensitivity
+    loadSweep: loadSweep,
+    materialSensitivity: materialSensitivity,
+    sweepSvg: sweepSvg,
+    renderSweep: renderSweep,
+    downloadSweepSvg: downloadSweepSvg,
+    studioJson: studioJson,
+    studioMarkdown: studioMarkdown,
+    formulate: formulate,
     setLang: setLang,
     applyStaticLanguage: applyStaticLanguage
   };

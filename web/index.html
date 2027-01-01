@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OLFACTRA — The Intelligence of Scent · FEI · HEL Lab</title>
-<meta name="description" content="OLFACTRA v0.5.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), 아코드 버전을 쌓고 이전 버전과의 차이를 비교하며, GC-MS 조성표를 분자 라이브러리에 매칭하고 머무름 지수(RI)로 동정을 교차 검증하며(GCMS), 같은 조성을 피부·공간·시향 세 노선으로 일괄 평가하고, 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
+<meta name="description" content="OLFACTRA v0.6.0은 공개 분자·향조 데이터로 향 프로필을 추천하고(OLFACTRA ID), DIY 배합비와 안전 상한·노트 균형을 계산하며(STUDIO), 아코드 버전을 쌓고 이전 버전과의 차이를 비교하며, 부향률 스윕과 판정 전환 부향률·원료 민감도를 계산하고(STUDIO),  GC-MS 조성표를 분자 라이브러리에 매칭하고 머무름 지수(RI)로 동정을 교차 검증하며(GCMS), 같은 조성을 피부·공간·시향 세 노선으로 일괄 평가하고, 배합을 비교하며(COMPARE), 고대부터 이어진 향의 기원(ATLAS)과 향료 분자(MOLECULE)를 탐색하는 오픈소스 워크벤치입니다. 모든 지표는 측정·유도·휴리스틱 근거 등급과 출처, 경계를 함께 표시합니다. MIT License · FEI · HEL Lab, Gyeongsang National University.">
 <meta name="theme-color" content="#FAF9F5">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OLFACTRA — The Intelligence of Scent">
 <meta property="og:description" content="공개 데이터 기반 향 추천 · 배합 계산 · 아코드 버전 관리 · GC-MS 조성 분석 · 향의 역사 · 분자 탐색. 100% 브라우저 실행, MIT 오픈소스.">
 <meta property="og:url" content="https://sunbear5020.github.io/olfactra/">
 <meta property="og:locale" content="ko_KR">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141413'/%3E%3Cpath d='M16 5.5 25.5 11v10L16 26.5 6.5 21V11Z' fill='none' stroke='%23FAF9F5' stroke-width='1.4'/%3E%3Ccircle cx='16' cy='16' r='3.1' fill='%23D97757'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -49,7 +49,7 @@
       <span class="lang-sep" aria-hidden="true">|</span>
       <button type="button" class="lang-opt" data-lang="en" aria-pressed="false">EN</button>
     </div>
-    <span class="header-pill"><b>MIT</b> · v<span data-version>0.5.0</span> Core</span>
+    <span class="header-pill"><b>MIT</b> · v<span data-version>0.6.0</span> Core</span>
   </div>
 </header>
 
@@ -70,7 +70,7 @@
         <span class="badge"><span class="dot"></span><span data-en="100% in-browser">100% 브라우저 실행</span></span>
         <span class="badge plain"><span data-count="molecules">53</span> <span data-en="public molecules">개 공개 분자</span></span>
         <span class="badge plain"><span data-count="atlas">22</span> <span data-en="scent origins">개 향의 기원</span></span>
-        <span class="badge plain"><span data-count="indicators">24</span> <span data-en="indicators with source &amp; boundary">개 지표 출처·경계</span></span>
+        <span class="badge plain"><span data-count="indicators">26</span> <span data-en="indicators with source &amp; boundary">개 지표 출처·경계</span></span>
         <span class="badge plain" data-en="GC-MS RI cross-check">GC-MS RI 교차 검증</span>
         <span class="badge plain" data-en="Clean-room MIT license">클린룸 MIT 라이선스</span>
       </div>
@@ -116,11 +116,12 @@
       <div class="panel-head">
         <span class="module-tag">OLFACTRA STUDIO</span>
         <h2 id="h-studio" data-en="DIY dilution studio">DIY 배합 계산기</h2>
-        <p data-en="Enter a product type, total volume, fragrance load and material shares to get grams / mL, finished concentration, the safety-ceiling verdict, a property profile (mean MW · LogP · TPSA), a <b>top / middle / base note balance diagnosis</b> and a <b>three-route comparison</b> (skin leave-on · ambient diffusing · forest scent card). Load a natural-accord preset or save your own accord as a versioned history in this browser, and export the recipe as CSV, JSON (schema 0.5.0) or a <b>Markdown lab report</b>.">제품 유형·총 용량·부향률과 원료 비중을 넣으면 g/mL·완성품 농도·안전 상한 판정과
+        <p data-en="Enter a product type, total volume, fragrance load and material shares to get grams / mL, finished concentration, the safety-ceiling verdict, a property profile (mean MW · LogP · TPSA), a <b>top / middle / base note balance diagnosis</b>, a <b>three-route comparison</b> (skin leave-on · ambient diffusing · forest scent card), a <b>load sweep</b> with verdict transition loads and a <b>one-material sensitivity</b> (±1 pp). Load a natural-accord preset or save your own accord as a versioned history in this browser, and export the recipe as CSV, JSON (schema 0.6.0) or a <b>Markdown lab report</b>.">제품 유형·총 용량·부향률과 원료 비중을 넣으면 g/mL·완성품 농도·안전 상한 판정과
           물성 프로파일(평균 분자량·LogP·TPSA), <b>탑·미들·베이스 노트 균형 진단</b>,
-          <b>피부·공간 디퓨징·산림 시향 세 노선 비교</b>를 계산합니다.
+          <b>피부·공간 디퓨징·산림 시향 세 노선 비교</b>, <b>부향률 스윕</b>(판정 전환 부향률)과
+          <b>원료 민감도</b>(±1%p)를 계산합니다.
           대표 천연 아코드 프리셋을 불러오거나 내 아코드를 버전 이력과 함께 브라우저에 저장할 수 있고,
-          레시피는 CSV·JSON(schema 0.5.0)·<b>Markdown 연구 보고서</b>로 저장합니다.</p>
+          레시피는 CSV·JSON(schema 0.6.0)·<b>Markdown 연구 보고서</b>로 저장합니다.</p>
       </div>
       <div class="grid">
         <article class="card span-4">
@@ -220,13 +221,13 @@
           <div id="studio-scenarios" class="balance scenarios"></div>
           <div class="row">
             <button type="button" class="btn primary" id="studio-md" data-en="Markdown report">Markdown 보고서</button>
-            <button type="button" class="btn" id="studio-json">JSON (0.5.0)</button>
+            <button type="button" class="btn" id="studio-json">JSON (0.6.0)</button>
             <button type="button" class="btn" id="studio-csv">CSV</button>
             <button type="button" class="btn ghost" id="studio-copy" data-en="Copy recipe">레시피 복사</button>
           </div>
-          <p class="hint" data-en="The Markdown report carries the weighing table, note pyramid, property profile, safety verdict, <b>note-balance diagnosis</b>, <b>multi-route comparison</b> and the <b>methodology, sources and boundaries</b>. JSON stores the same content with <span class=&quot;mono&quot;>schema_version: &quot;0.5.0&quot;</span> for machines.">Markdown 보고서에는 계량표·노트 피라미드·물성 프로파일·안전 판정·
+          <p class="hint" data-en="The Markdown report carries the weighing table, note pyramid, property profile, safety verdict, <b>note-balance diagnosis</b>, <b>multi-route comparison</b> and the <b>methodology, sources and boundaries</b>. JSON stores the same content with <span class=&quot;mono&quot;>schema_version: &quot;0.6.0&quot;</span> for machines.">Markdown 보고서에는 계량표·노트 피라미드·물성 프로파일·안전 판정·
             <b>노트 균형 진단</b>·<b>다중 노선 비교</b>와 <b>방법론·출처·경계</b>가 함께 들어갑니다. JSON은
-            <span class="mono">schema_version: "0.5.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
+            <span class="mono">schema_version: "0.6.0"</span>으로 같은 내용을 기계가 읽는 형식으로 담습니다.</p>
         </article>
       </div>
 
@@ -275,6 +276,22 @@
         <div id="version-list" class="version-list"></div>
         <div id="version-diff" class="version-diff"></div>
         <p class="tiny-note" id="version-boundary"></p>
+      </article>
+
+      <article class="card sweep-card" id="studio-sweep-card">
+        <div class="card-head">
+          <span class="card-num">06</span>
+          <div><h3 class="card-title" data-en="Load sweep · material sensitivity">부향률 안전 여유 곡선 · 원료 민감도</h3>
+            <p class="card-desc" data-en="Sweep the same blend over a 0.5–40% fragrance-load grid on the three routes (skin leave-on EDP Cat.4 · ambient diffuser Cat.10A · forest scent card) to find the load where the verdict turns to caution or over ceiling, then move one material at a time by ±1 pp and recompute the changes. All of it is the same heuristic working gate the rest of STUDIO uses — not an IFRA certificate.">같은 배합을 부향률 0.5–40% 격자에서 세 노선(피부 도포 EDP Cat.4 · 공간 디퓨징 Cat.10A · 산림 시향지)으로 훑어 판정이 주의·초과로 전환되는 부향률을 찾고, 원료를 하나씩 ±1%p 움직였을 때의 변화량을 다시 계산합니다. 모두 STUDIO의 휴리스틱 작업 기준이며 IFRA 인증이 아닙니다.</p></div>
+        </div>
+        <div id="sweep-chart" class="sweep-chart" aria-live="polite"></div>
+        <div id="sweep-transitions" class="sweep-transitions"></div>
+        <div id="sensitivity-table" class="sensitivity-table"></div>
+        <div class="row tight">
+          <button type="button" class="btn ghost small" id="sweep-svg-dl" data-en="Download chart · SVG">곡선 SVG 내려받기</button>
+          <button type="button" class="btn ghost small" id="sweep-png-dl" data-en="Download chart · PNG 2×">곡선 PNG 2× 내려받기</button>
+        </div>
+        <p class="tiny-note" id="sweep-boundary"></p>
       </article>
     </div>
   </section>
@@ -383,7 +400,7 @@
             <div class="row">
               <button type="button" class="btn primary" id="gcms-to-studio" data-en="Send blend to STUDIO">STUDIO로 배합 보내기</button>
               <button type="button" class="btn" id="gcms-md" data-en="Markdown report">Markdown 보고서</button>
-              <button type="button" class="btn" id="gcms-json">JSON (0.5.0)</button>
+              <button type="button" class="btn" id="gcms-json">JSON (0.6.0)</button>
             </div>
             <p class="hint" data-en="Area % is a <b>detector-response basis</b> — without response factors it is not the mass composition. An RI match only supports an identification; it is not the identification itself (reference: Babushok · Linstrom · Zenkevich 2011). The rebuilt odour profile is a heuristic weighted sum and does not predict how the mixture smells.">면적%는 <b>검출기 응답 기준</b>입니다 — response factor를 적용하지 않으면
               질량 조성과 다릅니다. RI 일치는 동정을 뒷받침하는 보조 근거일 뿐, 동정 자체가 아닙니다
@@ -542,14 +559,14 @@
     </div>
     <div class="footer-bottom">
       <span><a href="https://sunbear5020.github.io/hel-fei-site/">FEI · HEL 홈페이지</a></span>
-      <span class="mono">v<span data-version>0.5.0</span> · schema 0.5.0 · MIT</span>
+      <span class="mono">v<span data-version>0.6.0</span> · schema 0.6.0 · MIT</span>
       <span><a href="#method" data-en="Methodology · boundaries">방법론·경계</a> · <a href="https://github.com/sunbear5020/olfactra">GitHub</a></span>
     </div>
   </div>
 </footer>
 
-<script src="data.js?v=11"></script>
+<script src="data.js?v=12"></script>
 <script src="mol3d.js?v=7"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
