@@ -45,7 +45,7 @@ def test_published_values_are_pinned():
 
 
 def test_v050_expansion_values_are_pinned_to_table_1():
-    """New 0.5.0 constituents carry their own Babushok et al. (2011) Table 1 rows."""
+    """New 0.6.0 constituents carry their own Babushok et al. (2011) Table 1 rows."""
     expected = {
         "camphene": (950.3, 1068.5),
         "3-carene": (1011.3, 1146.8),

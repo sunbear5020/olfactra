@@ -20,8 +20,8 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from olfactra_core import (
-    __version__, atlas, compare, descriptors, exporter, gcms, molecule, provenance, recommender,
-    retention, studio, versions,
+    __version__, atlas, compare, descriptors, exporter, figures, gcms, molecule, provenance, recommender,
+    retention, sensitivity, studio, versions,
 )
 
 app = FastAPI(
@@ -122,6 +122,22 @@ class ScenariosRequest(BaseModel):
     )
 
 
+class SensitivityRequest(BaseModel):
+    """Load sweep + one-material sensitivity for one composition (0.6.0)."""
+
+    accord: dict[str, float] = Field(
+        default_factory=lambda: {"linalool": 40, "geraniol": 30, "cedrol": 30},
+        description="molecule_id -> share of the concentrate (%)",
+    )
+    scenario: str = Field("skin_edp", description="sensitivity route: skin_edp | ambient | forest_card")
+    load_pct: float = Field(15.0, gt=0, le=100, description="base load % for the material sensitivity")
+    delta_pct: float = Field(1.0, gt=0, le=25, description="one-material perturbation in percentage points")
+    loads: list[float] | None = Field(None, description="optional explicit load grid for the sweep")
+    sweep_scenarios: list[str] | None = Field(
+        None, description="routes to sweep (default: all three — skin_leave_on, ambient_diffuser, forest_card)"
+    )
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {
@@ -137,7 +153,8 @@ def health() -> dict[str, Any]:
         "features": [
             "atlas", "molecule", "recommend", "formulate", "compare",
             "gcms_match", "gcms_ri_verification", "gcms_ri_candidates", "multi_scenario",
-            "accord_versions", "version_diff",
+            "accord_versions", "version_diff", "load_sweep", "material_sensitivity",
+            "figures" if figures.figure_backend_available() else "figures_optional",
         ],
         "ri_reference": {
             "source": retention.SOURCE_LABEL,
@@ -396,6 +413,24 @@ def evaluate_scenarios(req: ScenariosRequest) -> dict[str, Any]:
         )
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/sensitivity")
+def post_sensitivity(req: SensitivityRequest) -> dict[str, Any]:
+    """Load sweep (verdict transition loads) and one-material sensitivity (±delta pp)."""
+    try:
+        sweep = sensitivity.load_sweep(req.accord, scenarios=req.sweep_scenarios, loads=req.loads)
+        material = sensitivity.material_sensitivity(
+            req.accord, scenario=req.scenario, load_pct=req.load_pct, delta_pct=req.delta_pct,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "schema_version": sensitivity.SCHEMA_VERSION,
+        "version": __version__,
+        "load_sweep": sweep,
+        "material": material,
+    }
 
 
 @app.get("/api/ri")

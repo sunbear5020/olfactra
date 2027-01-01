@@ -115,8 +115,8 @@ def test_library_csv_endpoint():
 # --------------------------------------------------------------------- v0.2.0
 def test_health_reports_the_schema_and_registry_size():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.5.0"
-    assert data["schema_version"] == "0.5.0"
+    assert data["version"] == "0.6.0"
+    assert data["schema_version"] == "0.6.0"
     assert data["indicators"] >= 12
 
 
@@ -150,7 +150,7 @@ def test_recipe_markdown_download():
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/markdown")
     assert r.text.startswith("# OLFACTRA 배합 보고서")
-    assert "## 6. 방법론·출처·경계" in r.text
+    assert "## 7. 방법론·출처·경계" in r.text
 
 
 def test_compare_endpoint_json_and_markdown():
@@ -161,7 +161,7 @@ def test_compare_endpoint_json_and_markdown():
               "accord": {"alpha-pinene": 60, "cedrol": 40}, "label": "EDP B"},
     }
     data = client.post("/api/compare", json=body).json()
-    assert data["schema_version"] == "0.5.0"
+    assert data["schema_version"] == "0.6.0"
     assert data["labels"] == {"a": "디퓨저 A", "b": "EDP B"}
     assert data["a"]["profile"]["headroom_pct"] > data["b"]["profile"]["headroom_pct"]
     assert data["summary"]
@@ -195,7 +195,7 @@ def test_gcms_endpoint_with_components():
     r = client.post("/api/gcms", json=payload)
     assert r.status_code == 200
     data = r.json()
-    assert data["schema_version"] == "0.5.0"
+    assert data["schema_version"] == "0.6.0"
     assert data["coverage"]["components_matched"] == 3
     assert data["coverage"]["components_unmatched"] == 1
     assert data["safety"]["formula"]["status"] in ("ok", "caution", "over")
@@ -261,14 +261,14 @@ def test_gcms_column_parameter_changes_the_verdict():
 
 def test_health_lists_the_v04_features():
     data = client.get("/api/health").json()
-    assert data["version"] == "0.5.0"
-    assert data["schema_version"] == "0.5.0"
+    assert data["version"] == "0.6.0"
+    assert data["schema_version"] == "0.6.0"
     assert {"gcms_ri_verification", "gcms_ri_candidates", "multi_scenario"} <= set(data["features"])
     assert data["ri_reference"]["molecules_with_db5"] == 47
-    assert data["indicators"] == 24
+    assert data["indicators"] == 26
 
 
-# ---------------------------------------------------------- v0.5.0 version history
+# ---------------------------------------------------------- v0.6.0 version history
 def test_version_snapshot_endpoint():
     r = client.post("/api/versions/snapshot", json={
         "accord": {"alpha-pinene": 40, "limonene": 30, "cedrol": 30},
@@ -290,7 +290,7 @@ def test_version_diff_endpoint():
     r = client.post("/api/versions/diff", json={"before": before, "after": after})
     assert r.status_code == 200
     data = r.json()
-    assert data["schema_version"] == "0.5.0"
+    assert data["schema_version"] == "0.6.0"
     assert data["labels"] == {"a": "v1", "b": "v2"}
     assert any(c["id"] == "borneol" and c["change"] == "added" for c in data["materials"]["changes"])
     assert "headroom_delta_pp" in data["safety"]
@@ -300,3 +300,48 @@ def test_version_diff_endpoint():
 def test_version_endpoints_validate_input():
     assert client.post("/api/versions/snapshot", json={"accord": {}}).status_code == 422
     assert client.post("/api/versions/diff", json={"before": {}, "after": {}}).status_code == 200
+
+
+# ---------------------------------------------------------- v0.6.0 sensitivity
+def test_sensitivity_endpoint_returns_sweep_and_material_rows():
+    accord = {"alpha-pinene": 30, "limonene": 20, "linalool": 30, "cedrol": 20}
+    r = client.post("/api/sensitivity", json={"accord": accord})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["schema_version"] == "0.6.0" and data["version"] == "0.6.0"
+    sweep = data["load_sweep"]
+    assert [s["id"] for s in sweep["scenarios"]] == [
+        "skin_leave_on", "ambient_diffuser", "forest_card"]
+    assert len(sweep["loads"]) == 14
+    for s in sweep["scenarios"]:
+        assert len(s["points"]) == 14
+        assert set(s["transition_points"]) == {"ok_to_caution", "caution_to_over"}
+    mat = data["material"]
+    assert mat["scenario"] == "skin_leave_on" and mat["load_pct"] == 15.0
+    assert len(mat["rows"]) == 4
+    assert all(row["plus"] for row in mat["rows"])
+    assert "휴리스틱" in sweep["boundary_ko"] and "IFU" not in sweep["boundary_ko"]
+
+
+def test_sensitivity_endpoint_accepts_options_and_validates():
+    r = client.post("/api/sensitivity", json={
+        "accord": {"linalool": 60, "cedrol": 40}, "scenario": "forest",
+        "load_pct": 5, "delta_pct": 2, "loads": [1, 2, 5], "sweep_scenarios": ["skin_edp"],
+    })
+    assert r.status_code == 200
+    data = r.json()
+    assert [s["id"] for s in data["load_sweep"]["scenarios"]] == ["skin_leave_on"]
+    assert data["load_sweep"]["loads"] == [1.0, 2.0, 5.0]
+    assert data["material"]["scenario"] == "forest_card"
+    assert data["material"]["load_pct"] == 5.0 and data["material"]["delta_pct"] == 2.0
+    assert client.post("/api/sensitivity", json={"accord": {}}).status_code == 422
+    assert client.post("/api/sensitivity", json={
+        "accord": {"linalool": 100}, "scenario": "space"}).status_code == 422
+    assert client.post("/api/sensitivity", json={
+        "accord": {"linalool": 100}, "delta_pct": 0}).status_code == 422
+
+
+def test_health_lists_the_v06_features():
+    data = client.get("/api/health").json()
+    assert {"load_sweep", "material_sensitivity"} <= set(data["features"])
+    assert any(f.startswith("figures") for f in data["features"])

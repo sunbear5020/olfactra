@@ -4,12 +4,7 @@
 **FEI · HEL Lab, Gyeongsang National University**, released under the MIT License.
 `Copyright (c) 2026 FEI · HEL Lab, Gyeongsang National University`.
 
-**Version 0.5.0** — JSON schema `0.5.0`. This release adds accord snapshots with a numbered version history (v1, v2, …) and version-to-version diffs (material share Δ, note pyramid Δ, safety headroom Δ, max load Δ, property Δ, three-route scenario Δ), a KR/EN language toggle in the browser workbench, and ten literature-verified forest / essential-oil constituents (camphene, 3-carene, terpinolene, γ-terpinene, α-thujene, borneol, α-cadinol, α-muurolol, α-phellandrene, β-phellandrene) with their Babushok et al. (2011) Table 1 retention indices. Version 0.4.0 added a literature
-retention-index (RI) cross-check with candidate molecules for unidentified GC-MS
-peaks, and a three-scenario (skin leave-on · ambient diffusing · forest scent
-card) evaluation of one concentrate.
-reader (section 3-quinquies), the note-balance diagnosis with recomputed
-suggestions, and extends the provenance registry to 19 indicators.
+**Version 0.6.0** — JSON schema `0.6.0`. This release adds a **fragrance-load sweep** (the same composition recomputed over a 0.5–40 % load grid on the three exposure routes, with the loads where the ordinary verdict flips ok → caution → over found by bisection and honestly reported as absent when not reached by 40 %), a **one-material sensitivity** (±δ pp perturbation, re-normalised, recomputed with the same dilution model), and **optional publication figures** (`olfactra_core/figures.py`, matplotlib extra: load sweep, note pyramid with working-band overlay, GC-MS coverage + RI-deviation profile, written as SVG · PNG · PDF with deterministic metadata; Korean/English captions). The provenance registry grows to **26 indicators** and the browser workbench v0.6 shows the load-sweep curve and sensitivity table with SVG / PNG 2× download. Version 0.5.0 added accord snapshots with a numbered version history (v1, v2, …) and version-to-version diffs, a KR/EN language toggle in the browser workbench, and ten literature-verified forest / essential-oil constituents with their Babushok et al. (2011) Table 1 retention indices. Version 0.4.0 added a literature retention-index (RI) cross-check with candidate molecules for unidentified GC-MS peaks and a three-scenario (skin leave-on · ambient diffusing · forest scent card) evaluation of one concentrate. Version 0.3.0 added the GC-MS composition reader (section 3-quinquies), the note-balance diagnosis with recomputed suggestions, and the provenance registry.
 
 ## 1. Clean-room statement
 
@@ -249,11 +244,33 @@ What the cross-check does and does not mean:
 - No RI is measured in this lab. The table is a published compilation and is
   improved only by replacing values with better-sourced ones (see section 5).
 
+## 3-septies. Load sweep, material sensitivity and publication figures (0.6.0)
+
+- **Load sweep (`olfactra_core/sensitivity.py`)**: the same composition is recomputed
+  with the ordinary `studio.formulate` arithmetic over a 0.5–40 % load grid on the
+  three exposure routes. The verdict and thresholds (0.6 caution · 1.0 over ceiling)
+  are the **heuristic working gate** used everywhere else — not IFRA certification,
+  not a regulatory judgement, not a cosmetics safety assessment. A verdict can turn
+  `over` because the load passes the product's *recommended* maximum even when no
+  material reaches its ceiling; the transition loads report that honestly, and a
+  state the route never takes within 40 % is reported as `None`, never estimated.
+- **One-material sensitivity**: each material is moved by ±δ percentage points,
+  re-normalised and recomputed. The deltas (max ceiling usage, headroom, note
+  shares, mean MW / LogP / TPSA, mean volatility) are arithmetic differences of the
+  same model — not a causal, sensory or safety judgement. MW / LogP / TPSA are
+  derived descriptors; mean volatility is a note- and MW-based heuristic index.
+- **Publication figures (`olfactra_core/figures.py`)**: an **optional** extra
+  (`pip install 'olfactra[figures]'` → matplotlib ≥ 3.7, PSF-based Matplotlib
+  licence, used at export time only). Without matplotlib the core engine runs and
+  `FigureBackendError` gives the install hint. Figures carry the same heuristic /
+  not-IFRA footer as the rest of the tool; Korean labels use a locally installed
+  Hangul font.
+
 ## 4. Attribution and citation
 
 If you use OLFACTRA in research, teaching or a product, please cite:
 
-> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.5.0)*.
+> FEI · HEL Lab (2026). *OLFACTRA: The Intelligence of Scent (Core 0.6.0)*.
 > Gyeongsang National University. https://github.com/sunbear5020/olfactra (MIT)
 
 The bundled odour-perception data must be cited through its own sources as well

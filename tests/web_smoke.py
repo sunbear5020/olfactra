@@ -296,6 +296,55 @@ CHECK = r"""
                  imported: imp1, again: imp2, accordsAfter: hAfter.length,
                  versionsAfter: hAfter[0] ? hAfter[0].versions.length : 0 };
 
+  // ---- v0.6.0: load sweep & one-material sensitivity (mirror of olfactra_core.sensitivity)
+  O.state.studio.product = 'edp'; O.state.studio.volume = 50; O.state.studio.load = 15;
+  O.state.studio.items = [{ id: 'alpha-pinene', share: 30 }, { id: 'limonene', share: 20 },
+                          { id: 'linalool', share: 30 }, { id: 'cedrol', share: 20 }];
+  const sweep = O.loadSweep(O.state.studio.items);
+  const sens = O.materialSensitivity(O.state.studio.items, 'skin_edp', 15.0, 1.0);
+  out.sweep = {
+    schema: sweep.schema_version, loads: sweep.loads,
+    binding: sweep.summary.binding_scenario,
+    summaryKo: sweep.summary.summary_ko.length > 30,
+    scenarios: sweep.scenarios.map(s => ({
+      id: s.id, max_load_pct: s.max_load_pct, tp: s.transition_points,
+      bottleneck: s.bottleneck_molecule,
+      points: s.points.map(p => [p.load_pct, p.status, p.max_cap_ratio, p.headroom_pct,
+        p.bottleneck_molecule, p.within_recommended_load])
+    }))
+  };
+  out.sens = {
+    schema: sens.schema_version, scenario: sens.scenario, load_pct: sens.load_pct, delta_pct: sens.delta_pct,
+    base: { status: sens.base.status, mcr: sens.base.max_cap_ratio, head: sens.base.headroom_pct,
+            notes: sens.base.note_share_pct, mw: sens.base.mean_mw, logp: sens.base.mean_logp,
+            tpsa: sens.base.mean_tpsa, vol: sens.base.mean_volatility,
+            bottleneck: sens.base.bottleneck_molecule },
+    rows: sens.rows.map(r => ({ id: r.id, share: r.share_pct,
+      plus: r.plus ? { mcr: r.plus.max_cap_ratio, d: r.plus.delta } : null,
+      minus: r.minus ? { mcr: r.minus.max_cap_ratio, d: r.minus.delta } : null })),
+    driver: sens.summary.driver_molecule
+  };
+  // a tiny-share material has no minus direction
+  const sensTiny = O.materialSensitivity([{ id: 'linalool', share: 99.5 }, { id: 'limonene', share: 0.5 }], 'skin_edp', 15, 1);
+  out.sensTiny = { limoneneMinus: sensTiny.rows.filter(r => r.id === 'limonene')[0].minus };
+  O.renderSweep(O.buildFormula('edp', 50, 15, O.state.studio.items));
+  out.sweepDom = {
+    svgLen: O.sweepSvg(sweep, 'ko').length,
+    hasPolyline: O.sweepSvg(sweep, 'ko').indexOf('polyline') > 0,
+    hasSvg: O.sweepSvg(sweep, 'ko').indexOf('<svg') === 0,
+    chart: document.getElementById('sweep-chart').innerHTML.length,
+    transitions: document.getElementById('sweep-transitions').innerHTML.length,
+    sensTable: document.getElementById('sensitivity-table').innerHTML.length,
+    boundary: document.getElementById('sweep-boundary').textContent.length
+  };
+  out.methodCount = (document.getElementById('method-list').innerHTML.match(/class="method-item/g) || []).length;
+  out.kindCounts = (window.OLFACTRA_DATA.provenance && window.OLFACTRA_DATA.provenance.counts) || {};
+  const sj = JSON.parse(O.studioJson(O.formulate()));
+  out.studioJson = { schema: sj.schema_version, hasSens: !!(sj.sensitivity && sj.sensitivity.load_sweep && sj.sensitivity.material),
+                     sweepScenarios: sj.sensitivity.load_sweep.scenarios.length,
+                     sensRows: sj.sensitivity.material.rows.length,
+                     mdHasSection: O.studioMarkdown(O.formulate()).indexOf('## 6. 부향률 스윕 · 원료 민감도') > 0 };
+
   // ---- v0.5.0: KR ↔ EN language toggle
   O.setLang('en');
   out.en = { lang: O.state.lang, htmlLang: document.documentElement.lang,
@@ -303,7 +352,10 @@ CHECK = r"""
              versions: document.getElementById('version-list').innerHTML.slice(0, 700),
              gcmsSummary: document.getElementById('gcms-summary').innerHTML.slice(0, 500),
              riStatusEn: O.riVerify('linalool', 1099, 'db5').ri_status_en,
-             boundary: document.getElementById('version-boundary').textContent.slice(0, 80) };
+             boundary: document.getElementById('version-boundary').textContent.slice(0, 80),
+             sweepBoundary: document.getElementById('sweep-boundary').textContent.slice(0, 160),
+             sweepTable: document.getElementById('sweep-transitions').innerHTML.slice(0, 400),
+             sensHead: document.getElementById('sensitivity-table').innerHTML.slice(0, 300) };
   O.setLang('ko');
   out.ko = { lang: O.state.lang, htmlLang: document.documentElement.lang,
              summary: document.getElementById('studio-summary').innerHTML.slice(0, 300),
@@ -345,7 +397,7 @@ def main() -> int:
         if not condition:
             failures.append(f"{label}{(': ' + detail) if detail else ''}")
 
-    check("version 0.5.0", result["version"] == "0.5.0" and result["schema"] == "0.5.0",
+    check("version 0.6.0", result["version"] == "0.6.0" and result["schema"] == "0.6.0",
           f"{result['version']}/{result['schema']}")
     check("retention table shipped", result["hasRetention"] is True)
     cs = result["columnSwitch"]
@@ -570,7 +622,7 @@ def main() -> int:
     check("delete v1 renumbers v2 to v1", av["versions"] == 1 and av["newV1HasBorneol"] is True, str(av))
 
     bd = result["bundle"]
-    check("bundle metadata", bd["kind"] == "olfactra-accord-history" and bd["schema"] == "0.5.0", str(bd))
+    check("bundle metadata", bd["kind"] == "olfactra-accord-history" and bd["schema"] == "0.6.0", str(bd))
     check("bundle import restores accord", bd["imported"]["accords"] == 1 and bd["accordsAfter"] == 1 and bd["versionsAfter"] == 1,
           str(bd))
     check("bundle import is idempotent", bd["again"] == {"accords": 0, "versions": 0}, str(bd["again"]))
@@ -591,7 +643,115 @@ def main() -> int:
           str(html.count("data-en=")))
     check("language toggle in html", 'class="lang-opt' in html and 'data-lang="en"' in html)
     check("version card in html", 'id="studio-versions-card"' in html and 'id="version-diff"' in html)
-    check("asset cache bumped", "app.js?v=24" in html and "styles.css?v=18" in html and "data.js?v=11" in html)
+    check("asset cache bumped", "app.js?v=25" in html and "styles.css?v=19" in html and "data.js?v=12" in html)
+
+    # ------------------------------------------------ v0.6.0 assertions
+    from olfactra_core import sensitivity as sens_mod
+    from olfactra_core import provenance as prov_mod
+
+    ACC = {"alpha-pinene": 30, "limonene": 20, "linalool": 30, "cedrol": 20}
+    py_sweep = sens_mod.load_sweep(ACC)
+    sw = result["sweep"]
+    check("sweep schema 0.6.0", sw["schema"] == "0.6.0", sw["schema"])
+    check("sweep loads par with python", sw["loads"] == py_sweep["loads"], str(sw["loads"]))
+    check("sweep binding par with python", sw["binding"] == py_sweep["summary"]["binding_scenario"],
+          f"{sw['binding']} vs {py_sweep['summary']['binding_scenario']}")
+    check("sweep summary present", sw["summaryKo"] is True)
+    check("sweep scenario count", len(sw["scenarios"]) == 3, str(len(sw["scenarios"])))
+    for js_s, py_s in zip(sw["scenarios"], py_sweep["scenarios"]):
+        sid = py_s["id"]
+        check(f"sweep {sid} id", js_s["id"] == sid, js_s["id"])
+        check(f"sweep {sid} max load", abs(js_s["max_load_pct"] - py_s["max_load_pct"]) <= 0.11,
+              f"{js_s['max_load_pct']} vs {py_s['max_load_pct']}")
+        check(f"sweep {sid} bottleneck", js_s["bottleneck"] == py_s["bottleneck_molecule"],
+              f"{js_s['bottleneck']} vs {py_s['bottleneck_molecule']}")
+        for key in ("ok_to_caution", "caution_to_over"):
+            jv, pv = js_s["tp"][key], py_s["transition_points"][key]
+            if pv is None:
+                check(f"sweep {sid} {key} none", jv is None, str(jv))
+            else:
+                check(f"sweep {sid} {key}", jv is not None and abs(jv - pv) <= 0.02,
+                      f"{jv} vs {pv}")
+        check(f"sweep {sid} point count", len(js_s["points"]) == len(py_s["points"]))
+        for jp, pp in zip(js_s["points"], py_s["points"]):
+            tag = f"sweep {sid} @{pp['load_pct']:g}%"
+            check(f"{tag} status", jp[1] == pp["status"], f"{jp[1]} vs {pp['status']}")
+            check(f"{tag} max ratio", abs(jp[2] - pp["max_cap_ratio"]) <= 0.001,
+                  f"{jp[2]} vs {pp['max_cap_ratio']}")
+            check(f"{tag} headroom", abs(jp[3] - pp["headroom_pct"]) <= 0.11,
+                  f"{jp[3]} vs {pp['headroom_pct']}")
+            check(f"{tag} bottleneck", jp[4] == pp["bottleneck_molecule"],
+                  f"{jp[4]} vs {pp['bottleneck_molecule']}")
+            check(f"{tag} within load", jp[5] == pp["within_recommended_load"], str(jp[5]))
+
+    py_sens = sens_mod.material_sensitivity(ACC)
+    sn = result["sens"]
+    check("sens schema 0.6.0", sn["schema"] == "0.6.0", sn["schema"])
+    check("sens scenario alias", sn["scenario"] == py_sens["scenario"] == "skin_leave_on", sn["scenario"])
+    check("sens load/delta", sn["load_pct"] == py_sens["load_pct"] and sn["delta_pct"] == py_sens["delta_pct"])
+    pb = py_sens["base"]
+    jb = sn["base"]
+    check("sens base status", jb["status"] == pb["status"], f"{jb['status']} vs {pb['status']}")
+    check("sens base max ratio", abs(jb["mcr"] - pb["max_cap_ratio"]) <= 0.001, f"{jb['mcr']} vs {pb['max_cap_ratio']}")
+    check("sens base headroom", abs(jb["head"] - pb["headroom_pct"]) <= 0.11, f"{jb['head']} vs {pb['headroom_pct']}")
+    for note in ("top", "middle", "base"):
+        check(f"sens base note {note}", abs(jb["notes"][note] - pb["note_share_pct"][note]) <= 0.02,
+              f"{jb['notes'][note]} vs {pb['note_share_pct'][note]}")
+    for key, jkey, tol in (("mean_mw", "mw", 0.02), ("mean_logp", "logp", 0.02),
+                           ("mean_tpsa", "tpsa", 0.02), ("mean_volatility", "vol", 0.0002)):
+        check(f"sens base {key}", abs(jb[jkey] - pb[key]) <= tol, f"{jb[jkey]} vs {pb[key]}")
+    check("sens base bottleneck", jb["bottleneck"] == pb["bottleneck_molecule"])
+    check("sens row order", [r["id"] for r in sn["rows"]] == [r["id"] for r in py_sens["rows"]],
+          str([r["id"] for r in sn["rows"]]))
+    py_rows = {r["id"]: r for r in py_sens["rows"]}
+    for row in sn["rows"]:
+        py_row = py_rows[row["id"]]
+        check(f"sens {row['id']} share", abs(row["share"] - py_row["share_pct"]) <= 0.02,
+              f"{row['share']} vs {py_row['share_pct']}")
+        for scope in ("plus", "minus"):
+            jm, pm = row[scope], py_row[scope]
+            if pm is None:
+                check(f"sens {row['id']} {scope} none", jm is None, str(jm))
+                continue
+            if jm is None:
+                check(f"sens {row['id']} {scope} present", False, "missing in JS")
+                continue
+            check(f"sens {row['id']} {scope} max ratio", abs(jm["mcr"] - pm["max_cap_ratio"]) <= 0.001,
+                  f"{jm['mcr']} vs {pm['max_cap_ratio']}")
+            jd, pd = jm["d"], pm["delta"]
+            for key, tol in (("max_cap_ratio", 0.0015), ("headroom_pct", 0.11), ("mean_mw", 0.02),
+                             ("mean_logp", 0.02), ("mean_tpsa", 0.02), ("mean_volatility", 0.0002)):
+                check(f"sens {row['id']} {scope} d {key}", abs(jd[key] - pd[key]) <= tol,
+                      f"{jd[key]} vs {pd[key]}")
+            for note in ("top", "middle", "base"):
+                check(f"sens {row['id']} {scope} d note {note}",
+                      abs(jd["note_share_pct"][note] - pd["note_share_pct"][note]) <= 0.02,
+                      f"{jd['note_share_pct'][note]} vs {pd['note_share_pct'][note]}")
+            check(f"sens {row['id']} {scope} status", jd["status"] == pd["status"],
+                  f"{jd['status']} vs {pd['status']}")
+    check("sens driver", sn["driver"] == py_sens["summary"]["driver_molecule"],
+          f"{sn['driver']} vs {py_sens['summary']['driver_molecule']}")
+    check("sens tiny-share minus is none", result["sensTiny"]["limoneneMinus"] is None)
+
+    sdom = result["sweepDom"]
+    check("sweep svg built", sdom["svgLen"] > 2000 and sdom["hasSvg"] and sdom["hasPolyline"], str(sdom["svgLen"]))
+    check("sweep chart rendered", sdom["chart"] > 2000, str(sdom["chart"]))
+    check("sweep transitions rendered", sdom["transitions"] > 300, str(sdom["transitions"]))
+    check("sensitivity table rendered", sdom["sensTable"] > 800, str(sdom["sensTable"]))
+    check("sweep boundary rendered", sdom["boundary"] > 50, str(sdom["boundary"]))
+    check("method list has 26 indicators", result["methodCount"] == 26, str(result["methodCount"]))
+    check("provenance counts par with python", result["kindCounts"] == prov_mod.counts(),
+          f"{result['kindCounts']} vs {prov_mod.counts()}")
+    sj = result["studioJson"]
+    check("studio JSON schema 0.6.0", sj["schema"] == "0.6.0", sj["schema"])
+    check("studio JSON sensitivity block", sj["hasSens"] is True and sj["sweepScenarios"] == 3 and sj["sensRows"] == 4, str(sj))
+    check("studio Markdown has the sensitivity section", sj["mdHasSection"] is True, str(sj))
+    en = result["en"]
+    check("EN sweep boundary", "heuristic" in en["sweepBoundary"] and "휴리스틱" not in en["sweepBoundary"],
+          en["sweepBoundary"][:80])
+    check("EN sweep table", "Route" in en["sweepTable"] and "노선" not in en["sweepTable"], en["sweepTable"][:120])
+    check("EN sensitivity head", "Material sensitivity" in en["sensHead"] or "Δceiling usage" in en["sensHead"],
+          en["sensHead"][:120])
 
     print(json.dumps(result, ensure_ascii=False, indent=1)[:4000])
     if failures:

@@ -220,7 +220,7 @@ def test_area_basis_warning_is_always_present(hinoki):
 
 def test_json_bundle_is_versioned_and_complete(hinoki):
     bundle = json.loads(hinoki.to_json())
-    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.5.0"
+    assert bundle["schema_version"] == gcms.SCHEMA_VERSION == "0.6.0"
     assert bundle["meta"]["kind"] == "gcms_analysis"
     assert bundle["coverage"]["components_matched"] == 18
     assert len(bundle["components"]) == 19
@@ -238,7 +238,7 @@ def test_markdown_report_sections(hinoki):
                     "## 6. 재현"):
         assert heading in text, heading
     assert "미매칭" in text and "Elemol" in text
-    assert "schema `0.5.0`" in text
+    assert "schema `0.6.0`" in text
 
 
 def test_json_input_matches_the_csv_input():
@@ -367,7 +367,7 @@ def test_wax_column_uses_polar_references():
 def test_ri_fields_travel_in_the_json_bundle():
     analysis = gcms.analyze(RI_CSV, product_type="edp", load_pct=20)
     bundle = json.loads(analysis.to_json(include_methodology=False))
-    assert bundle["schema_version"] == "0.5.0"
+    assert bundle["schema_version"] == "0.6.0"
     assert bundle["ri_summary"]["column"] == "db5"
     assert bundle["ri_summary"]["counts"]["no_ref"] == 2
     comp = next(c for c in bundle["components"] if c["name"] == "Linalool")

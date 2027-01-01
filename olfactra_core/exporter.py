@@ -10,7 +10,7 @@ note-balance diagnosis and its recomputed suggestions, and (0.4.0) a
 diffusing and a 1 % scent card.
 
 JSON output is a versioned bundle: ``schema_version`` names the document shape
-(currently ``"0.5.0"``) so a downstream script can tell which layout it is
+(currently ``"0.6.0"``) so a downstream script can tell which layout it is
 reading, and the methodology travels with the numbers instead of being left in a
 PDF nobody opens.
 
@@ -37,10 +37,10 @@ from datetime import date
 from pathlib import Path
 from typing import Iterable, Mapping
 
-from . import __version__, atlas as atlas_lib, molecule as mol_lib, provenance, studio
+from . import __version__, atlas as atlas_lib, molecule as mol_lib, provenance, sensitivity, studio
 
 #: document shape of the JSON bundle — bumped whenever a key changes meaning
-SCHEMA_VERSION = "0.5.0"
+SCHEMA_VERSION = "0.6.0"
 
 RECIPE_COLUMNS = (
     "no", "material", "material_ko", "cas", "formula", "note", "share_of_concentrate_pct",
@@ -119,6 +119,10 @@ def formula_to_dict(formula: studio.Formula, include_methodology: bool = True) -
         "warnings": formula.warnings,
         "balance_diagnosis": studio.balance_diagnosis(formula),
         "scenarios": studio.evaluate_scenarios(_accord_of(formula)),
+        "sensitivity": {
+            "load_sweep": sensitivity.load_sweep(_accord_of(formula)),
+            "material": sensitivity.material_sensitivity(_accord_of(formula)),
+        },
     }
     if include_methodology:
         bundle["methodology"] = provenance.as_dict()
@@ -158,6 +162,61 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
 
     diag = studio.balance_diagnosis(formula)
     scenarios = studio.evaluate_scenarios(_accord_of(formula))
+    sweep = sensitivity.load_sweep(_accord_of(formula))
+    sens = sensitivity.material_sensitivity(_accord_of(formula))
+    sweep_rows: list[dict] = []
+    for s in sweep["scenarios"]:
+        tp = s["transition_points"]
+        for p in s["points"]:
+            sweep_rows.append({
+                "scenario_id": s["id"], "scenario": s["label_ko"],
+                "product_type": s["product_type_name_ko"], "load_pct": p["load_pct"],
+                "finished_load_pct_ww": p["finished_load_pct_ww"], "status": p["status"],
+                "max_cap_ratio": p["max_cap_ratio"], "headroom_pct": p["headroom_pct"],
+                "bottleneck_material": p["bottleneck_material"],
+                "within_recommended_load": p["within_recommended_load"],
+                "ok_to_caution_load_pct": tp["ok_to_caution"],
+                "caution_to_over_load_pct": tp["caution_to_over"],
+                "max_load_pct": s["max_load_pct"],
+            })
+    sens_rows: list[dict] = [{
+        "scope": "base", "material": "(base)", "material_ko": "(기준)", "note": "",
+        "share_pct": None, "status": sens["base"]["status"],
+        "max_cap_ratio": sens["base"]["max_cap_ratio"], "delta_max_cap_ratio": None,
+        "headroom_pct": sens["base"]["headroom_pct"], "delta_headroom_pct": None,
+        "note_top_pct": sens["base"]["note_share_pct"]["top"],
+        "note_middle_pct": sens["base"]["note_share_pct"]["middle"],
+        "note_base_pct": sens["base"]["note_share_pct"]["base"],
+        "delta_note_top_pp": None, "delta_note_middle_pp": None, "delta_note_base_pp": None,
+        "mean_mw": sens["base"]["mean_mw"], "delta_mean_mw": None,
+        "mean_logp": sens["base"]["mean_logp"], "delta_mean_logp": None,
+        "mean_tpsa": sens["base"]["mean_tpsa"], "delta_mean_tpsa": None,
+        "mean_volatility": sens["base"]["mean_volatility"], "delta_mean_volatility": None,
+        "bottleneck_material": sens["base"]["bottleneck_material"],
+    }]
+    for row in sens["rows"]:
+        for scope in ("plus", "minus"):
+            moved = row.get(scope)
+            if not moved:
+                continue
+            d = moved["delta"]
+            sens_rows.append({
+                "scope": scope, "material": row["name"], "material_ko": row["name_ko"],
+                "note": row["note"], "share_pct": row["share_pct"], "status": moved["status"],
+                "max_cap_ratio": moved["max_cap_ratio"], "delta_max_cap_ratio": d["max_cap_ratio"],
+                "headroom_pct": moved["headroom_pct"], "delta_headroom_pct": d["headroom_pct"],
+                "note_top_pct": moved["note_share_pct"]["top"],
+                "note_middle_pct": moved["note_share_pct"]["middle"],
+                "note_base_pct": moved["note_share_pct"]["base"],
+                "delta_note_top_pp": d["note_share_pct"]["top"],
+                "delta_note_middle_pp": d["note_share_pct"]["middle"],
+                "delta_note_base_pp": d["note_share_pct"]["base"],
+                "mean_mw": moved["mean_mw"], "delta_mean_mw": d["mean_mw"],
+                "mean_logp": moved["mean_logp"], "delta_mean_logp": d["mean_logp"],
+                "mean_tpsa": moved["mean_tpsa"], "delta_mean_tpsa": d["mean_tpsa"],
+                "mean_volatility": moved["mean_volatility"], "delta_mean_volatility": d["mean_volatility"],
+                "bottleneck_material": moved["bottleneck_material"],
+            })
     sheets: dict[str, "pd.DataFrame"] = {
         "Formula": pd.DataFrame(recipe_rows(formula)),
         "Carrier": pd.DataFrame(formula.carrier_rows),
@@ -229,6 +288,8 @@ def formula_to_xlsx(formula: studio.Formula, path: str | Path) -> Path:
              "recommended_load_pct": "", "outside_note_bands": scenarios["summary"]["summary_ko"],
              "tight_materials": "", "allergens": ""},
         ]),
+        "LoadSweep": pd.DataFrame(sweep_rows),
+        "Sensitivity": pd.DataFrame(sens_rows),
         "Methodology": pd.DataFrame([
             {
                 "indicator": i.id,
@@ -452,11 +513,92 @@ def formula_to_markdown(formula: studio.Formula, title: str | None = None) -> st
     lines += ["", f"{scen['summary']['summary_ko']}", "",
               f"> **노선 비교 경계** — {scen['boundary_ko']}", ""]
 
+    shares_now = _accord_of(formula)
+    sweep = sensitivity.load_sweep(shares_now)
+    sens = sensitivity.material_sensitivity(shares_now)
+
+    def _signed(value: float | None, digits: int, unit: str = "") -> str:
+        if value is None:
+            return "—"
+        return f"{value:+.{digits}f}{unit}"
+
+    def _thr(value: float | None) -> str:
+        return f"{value:g}" if value is not None else "없음(40%까지 전환 없음)"
+
+    lines += [
+        "## 6. 부향률 스윕 · 원료 민감도 (휴리스틱)",
+        "",
+        "### 6.1 부향률 스윕 — 세 노선 판정·상한 여유",
+        "",
+        f"같은 농축액을 부향률 {sweep['loads'][0]:g}–{sweep['loads'][-1]:g}% 격자에서 "
+        "STUDIO·다중 노선 평가와 같은 계량 모델로 다시 계산한 결과입니다.",
+        "",
+        "| 노선 | 최대 부향률 % | 주의 전환 부향률 % | 초과 전환 부향률 % | 제약 원료 |",
+        "| --- | ---: | ---: | ---: | --- |",
+    ]
+    for s in sweep["scenarios"]:
+        tp = s["transition_points"]
+        lines.append(
+            f"| {s['label_ko']} | {s['max_load_pct']:g} | {_thr(tp['ok_to_caution'])} | "
+            f"{_thr(tp['caution_to_over'])} | {s['bottleneck_material'] or '—'} |"
+        )
+    lines += [
+        "",
+        "| 부향률 % | " + " | ".join(s["label_ko"] for s in sweep["scenarios"]) + " |",
+        "| ---: | " + " | ".join("---" for _ in sweep["scenarios"]) + " |",
+    ]
+    for i, load in enumerate(sweep["loads"]):
+        cells = []
+        for s in sweep["scenarios"]:
+            p = s["points"][i]
+            cells.append(f"{p['status_ko']} · 사용률 {p['max_cap_ratio']:.2f} · 여유 {p['headroom_pct']:.1f}%")
+        lines.append(f"| {load:g} | " + " | ".join(cells) + " |")
+    lines += ["", sweep["summary"]["summary_ko"], "",
+              f"> **부향률 스윕 경계** — {sweep['boundary_ko']}", ""]
+
+    base = sens["base"]
+    lines += [
+        "### 6.2 원료 민감도 — 원료 1종 ±" + f"{sens['delta_pct']:g} %p 섭동",
+        "",
+        f"기준: {sens['scenario_label_ko']} · 부향률 {sens['load_pct']:g}% · 최대 상한 사용률 "
+        f"{base['max_cap_ratio']:.3f} · 상한 여유 {base['headroom_pct']:.1f}% · 제약 원료 "
+        f"{base['bottleneck_material'] or '—'} · 평균 MW {base['mean_mw']:.2f} · LogP {base['mean_logp']:.2f} · "
+        f"TPSA {base['mean_tpsa']:.2f} · 평균 휘발성 {base['mean_volatility']:.4f}",
+        "",
+        "| 원료 | 비중 % | 노트 | Δ상한 사용률 (+/−) | Δ상한 여유 %p (+/−) | Δ탑/미들/베이스 %p (+) | "
+        "ΔMW (+) | ΔLogP (+) | ΔTPSA (+) | Δ휘발성 (+) |",
+        "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for row in sens["rows"]:
+        plus, minus = row.get("plus"), row.get("minus")
+        if plus is None:
+            continue
+        d = plus["delta"]
+        dm = minus["delta"] if minus else None
+        notes_d = f"{_signed(d['note_share_pct']['top'], 2)} / {_signed(d['note_share_pct']['middle'], 2)} / {_signed(d['note_share_pct']['base'], 2)}"
+        ratio_d = f"{_signed(d['max_cap_ratio'], 3)} / {_signed(dm['max_cap_ratio'] if dm else None, 3)}"
+        head_d = f"{_signed(d['headroom_pct'], 1)} / {_signed(dm['headroom_pct'] if dm else None, 1)}"
+        lines.append(
+            f"| {_md_cell(row['name_ko'])} ({_md_cell(row['name'])}) | {row['share_pct']:g} | "
+            f"{mol_lib.NOTE_LABELS_KO[row['note']]} | {ratio_d} | {head_d} | {notes_d} | "
+            f"{_signed(d['mean_mw'], 2)} | {_signed(d['mean_logp'], 2)} | {_signed(d['mean_tpsa'], 2)} | "
+            f"{_signed(d['mean_volatility'], 4)} |"
+        )
+    driver = sens["summary"]["driver_material"]
+    lines += [
+        "",
+        f"최대 상한 사용률을 가장 크게 바꾸는 원료: **{driver}** "
+        f"(±{sens['delta_pct']:g} %p에서 |Δ| {sens['summary']['driver_abs_max_cap_ratio_delta']:.3f}).",
+        "",
+        f"> **원료 민감도 경계** — {sens['boundary_ko']}",
+        "",
+    ]
+
     used = ["pubchem_record", "dilution_arithmetic", "safety_gate", "note_balance_diagnosis",
             "note_pyramid", "logp_crippen", "tpsa_ertl", "odour_family_vector", "blend_harmony",
-            "multi_scenario_evaluation"]
+            "multi_scenario_evaluation", "load_sweep_sensitivity", "material_sensitivity"]
     lines += [
-        "## 6. 방법론·출처·경계",
+        "## 7. 방법론·출처·경계",
         "",
         "근거 등급: **측정** = 공개 데이터셋·레코드의 실측값, **유도·계산** = 공개 입력에서 "
         "정해진 방법으로 계산한 값, **휴리스틱** = 측정 대상이 없는 규칙 기반 지표.",
@@ -473,7 +615,7 @@ def formula_to_markdown(formula: studio.Formula, title: str | None = None) -> st
         "",
         provenance.markdown_references(),
         "",
-        "## 7. 재현",
+        "## 8. 재현",
         "",
         "```bash",
         "python -m olfactra_core formulate"

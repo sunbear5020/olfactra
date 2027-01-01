@@ -13,6 +13,8 @@ Examples
     python -m olfactra_core gcms examples/gcms_lavender_wax.csv --column wax --md
     python -m olfactra_core gcms --demo lavender --md --out lavender-report.md
     python -m olfactra_core scenarios --accord "linalool=30,cedrol=20,eugenol=2,limonene=48"
+    python -m olfactra_core sensitivity --accord "linalool=30,cedrol=20,eugenol=2,limonene=48"
+    python -m olfactra_core formulate --product edp --accord "linalool=40,cedrol=60" --plots-dir figures --plot-lang en
     python -m olfactra_core provenance --kind heuristic
 """
 from __future__ import annotations
@@ -22,7 +24,8 @@ import json
 from pathlib import Path
 
 from . import (
-    __version__, atlas, compare, exporter, gcms, molecule, provenance, recommender, retention, studio,
+    __version__, atlas, compare, exporter, figures, gcms, molecule, provenance, recommender, retention,
+    sensitivity, studio,
 )
 from .molecule import NOTE_LABELS_KO
 
@@ -110,6 +113,41 @@ def cmd_recommend(args: argparse.Namespace) -> None:
         print()
 
 
+def _plot_formats(text: str) -> list[str]:
+    formats = [f.strip().lower().lstrip(".") for f in str(text or "").split(",") if f.strip()]
+    for fmt in formats:
+        if fmt not in figures.FIGURE_FORMATS:
+            raise SystemExit(
+                f"unsupported plot format {fmt!r}; choose from {', '.join(figures.FIGURE_FORMATS)}"
+            )
+    return formats or list(figures.FIGURE_FORMATS)
+
+
+def _export_plots(args: argparse.Namespace, *, formula=None, sweep=None, analysis=None) -> None:
+    """Write the optional publication figures (matplotlib extra) to ``--plots-dir``."""
+    if not getattr(args, "plots_dir", None):
+        return
+    try:
+        artifacts = figures.export_figures(
+            args.plots_dir, formula=formula, sweep=sweep, analysis=analysis,
+            formats=_plot_formats(getattr(args, "plot_format", "svg,png,pdf")),
+            dpi=int(getattr(args, "plot_dpi", figures.DEFAULT_DPI)),
+            lang=getattr(args, "plot_lang", "ko"),
+        )
+    except figures.FigureBackendError as exc:
+        raise SystemExit(str(exc)) from exc
+    for artifact in artifacts:
+        paths = ", ".join(str(p) for p in artifact.paths.values())
+        print(f"그림 저장: {artifact.name} — {paths}")
+
+
+def _add_plot_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--plots-dir", default=None, help="출판용 그림(SVG·PNG·PDF)을 저장할 폴더 (matplotlib 선택 의존성)")
+    p.add_argument("--plot-format", default="svg,png,pdf", help="그림 형식 (기본 svg,png,pdf)")
+    p.add_argument("--plot-lang", default="ko", choices=list(figures.SUPPORTED_LANGS), help="그림 제목·축·캡션 언어")
+    p.add_argument("--plot-dpi", type=int, default=figures.DEFAULT_DPI, help=f"PNG 해상도 (기본 {figures.DEFAULT_DPI})")
+
+
 def cmd_formulate(args: argparse.Namespace) -> None:
     accord = _parse_accord(args.accord) if args.accord else None
     if accord is None:
@@ -144,6 +182,7 @@ def cmd_formulate(args: argparse.Namespace) -> None:
     if args.out:
         path = exporter.write_recipe(formula, args.out)
         print(f"저장: {path}")
+    _export_plots(args, formula=formula)
 
 
 def cmd_demo(args: argparse.Namespace) -> None:
@@ -278,6 +317,90 @@ def cmd_gcms(args: argparse.Namespace) -> None:
     if args.out:
         path_out = exporter.write_gcms(analysis, args.out)
         print(f"저장: {path_out}")
+    _export_plots(args, formula=analysis.formula if analysis.shares else None, analysis=analysis)
+
+
+def cmd_sensitivity(args: argparse.Namespace) -> None:
+    accord = _parse_accord(args.accord) if args.accord else None
+    if accord is None:
+        picks = recommender.recommend(
+            mood=args.mood, season=args.season, space=args.space, style=args.style, limit=1
+        )
+        accord = picks[0].accord.materials
+        print(f"# 조건에 맞는 아코드 '{picks[0].accord.name_ko}'로 계산합니다")
+    loads = [float(x) for x in args.loads.split(",") if x.strip()] if args.loads else None
+    sweep = sensitivity.load_sweep(accord, scenarios=args.scenario, loads=loads)
+    mat = sensitivity.material_sensitivity(
+        accord, scenario=args.scenario or "skin_edp", load_pct=args.load, delta_pct=args.delta,
+    )
+    payload = {"schema_version": sensitivity.SCHEMA_VERSION, "load_sweep": sweep, "material": mat}
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print("부향률 스윕 — 세 노선 (휴리스틱 안전 게이트, IFRA 인증 아님)")
+        for s in sweep["scenarios"]:
+            tp = s["transition_points"]
+            ok_text = f"{tp['ok_to_caution']:g}%" if tp["ok_to_caution"] is not None else "없음"
+            over_text = f"{tp['caution_to_over']:g}%" if tp["caution_to_over"] is not None else "없음"
+            print(f"\n[{s['label_ko']}] 최대 부향률 {s['max_load_pct']:g}% · 주의 전환 {ok_text} · "
+                  f"상한 초과 전환 {over_text} · 제약 원료 {s['bottleneck_material'] or '—'}")
+            print(f"  {'부향률':>6s} {'판정':>6s} {'사용률':>8s} {'여유%':>7s}  제약 원료")
+            for p in s["points"]:
+                print(f"  {p['load_pct']:6g} {p['status_ko']:>6s} {p['max_cap_ratio']:8.3f} "
+                      f"{p['headroom_pct']:7.1f}  {p['bottleneck_material'] or '—'}")
+        print(f"\n{sweep['summary']['summary_ko']}")
+        print(f"! {sweep['boundary_ko']}")
+        print(f"\n원료 민감도 — {mat['scenario_label_ko']} {mat['load_pct']:g}% · ±{mat['delta_pct']:g}%p "
+              f"(기준 최대 사용률 {mat['base']['max_cap_ratio']:.3f} · 여유 {mat['base']['headroom_pct']:.1f}%)")
+        print(f"  {'원료':16s} {'비중%':>6s} {'Δ사용률(+)':>10s} {'Δ여유(+)':>9s} {'Δ탑':>7s} {'Δ미들':>7s} {'Δ베이스':>7s} "
+              f"{'ΔMW':>7s} {'ΔLogP':>7s} {'ΔTPSA':>7s} {'Δ휘발':>8s}")
+        for row in mat["rows"][:15]:
+            plus = row.get("plus")
+            if not plus:
+                continue
+            d = plus["delta"]
+            print(f"  {row['name_ko'][:16]:16s} {row['share_pct']:6.1f} {d['max_cap_ratio']:+10.3f} "
+                  f"{d['headroom_pct']:+9.1f} {d['note_share_pct']['top']:+7.2f} "
+                  f"{d['note_share_pct']['middle']:+7.2f} {d['note_share_pct']['base']:+7.2f} "
+                  f"{d['mean_mw']:+7.2f} {d['mean_logp']:+7.2f} {d['mean_tpsa']:+7.2f} "
+                  f"{d['mean_volatility']:+8.4f}")
+        print(f"! {mat['boundary_ko']}")
+    if args.out:
+        out = Path(args.out)
+        if out.suffix.lower() == ".json":
+            out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        elif out.suffix.lower() in (".md", ".markdown"):
+            lines = ["# OLFACTRA — 부향률 스윕 · 원료 민감도", "",
+                     f"- 스윕 부향률: {', '.join(f'{x:g}' for x in sweep['loads'])} %",
+                     "", "## 부향률 스윕", "",
+                     "| 노선 | 최대 부향률 % | 주의 전환 % | 초과 전환 % | 제약 원료 |",
+                     "| --- | ---: | ---: | ---: | --- |"]
+            for s in sweep["scenarios"]:
+                tp = s["transition_points"]
+                ok_text = f"{tp['ok_to_caution']:g}" if tp["ok_to_caution"] is not None else "—"
+                over_text = f"{tp['caution_to_over']:g}" if tp["caution_to_over"] is not None else "—"
+                lines.append(f"| {s['label_ko']} | {s['max_load_pct']:g} | {ok_text} | {over_text} | "
+                             f"{s['bottleneck_material'] or '—'} |")
+            lines += ["", sweep["summary"]["summary_ko"], "", "## 원료 민감도", "",
+                      f"기준: {mat['scenario_label_ko']} {mat['load_pct']:g}% · ±{mat['delta_pct']:g}%p", "",
+                      "| 원료 | 비중 % | Δ상한 사용률 (+/−) | Δ상한 여유 %p (+/−) |",
+                      "| --- | ---: | --- | --- |"]
+            for row in mat["rows"]:
+                if not row.get("plus"):
+                    continue
+                dp = row["plus"]["delta"]
+                dm = row["minus"]["delta"] if row.get("minus") else None
+                minus_text = f"{dm['max_cap_ratio']:+.3f}" if dm else "—"
+                minus_head = f"{dm['headroom_pct']:+.1f}" if dm else "—"
+                lines.append(f"| {row['name_ko']} ({row['name']}) | {row['share_pct']:g} | "
+                             f"{dp['max_cap_ratio']:+.3f} / {minus_text} | "
+                             f"{dp['headroom_pct']:+.1f} / {minus_head} |")
+            lines += ["", f"> {sweep['boundary_ko']}", "", f"> {mat['boundary_ko']}", ""]
+            out.write_text("\n".join(lines), encoding="utf-8")
+        else:
+            raise SystemExit(f"unsupported sensitivity format {out.suffix!r}; use .json or .md")
+        print(f"저장: {out}")
+    _export_plots(args, sweep=sweep)
 
 
 def cmd_scenarios(args: argparse.Namespace) -> None:
@@ -370,8 +493,9 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--space", choices=sorted(recommender.SPACES))
     f.add_argument("--style", choices=sorted(recommender.STYLES))
     f.add_argument("--out", default=None, help="recipe.csv | .json | .xlsx | .md")
-    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.5.0)")
+    f.add_argument("--json", action="store_true", help="JSON bundle (schema 0.6.0)")
     f.add_argument("--md", action="store_true", help="print the Markdown report")
+    _add_plot_args(f)
     f.set_defaults(func=cmd_formulate)
 
     c = sub.add_parser("compare", help="두 배합 비교 (노트·물성·안전 여유분)")
@@ -396,12 +520,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--volume", type=float, default=50.0)
     g.add_argument("--load", type=float, default=None)
     g.add_argument("--name", default=None, help="시료 이름")
-    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.5.0)")
+    g.add_argument("--json", action="store_true", help="JSON 번들 (schema 0.6.0)")
     g.add_argument("--md", action="store_true", help="Markdown 보고서")
     g.add_argument("--studio", action="store_true", help="매칭 조성을 STUDIO 배합표로 출력")
     g.add_argument("--column", default="db5", choices=sorted(retention.COLUMN_ORDER),
                    help="입력 RI 열의 컬럼 상: db5(비극성) | wax(극성)")
     g.add_argument("--out", default=None, help="report.md | report.json | report.xlsx")
+    _add_plot_args(g)
     g.set_defaults(func=cmd_gcms)
 
     sc = sub.add_parser("scenarios", help="같은 조성을 피부·공간 디퓨징·산림 시향으로 일괄 평가")
@@ -413,6 +538,22 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--json", action="store_true")
     sc.add_argument("--out", default=None, help="scenarios.json | scenarios.md")
     sc.set_defaults(func=cmd_scenarios)
+
+    sn = sub.add_parser("sensitivity", help="부향률 스윕·판정 전환 임계 부향률·원료 민감도 (±%p)")
+    sn.add_argument("--accord", default=None, help="'linalool=40,cedrol=30,limonene=30' (없으면 추천 아코드)")
+    sn.add_argument("--mood", choices=sorted(recommender.MOODS))
+    sn.add_argument("--season", choices=sorted(recommender.SEASONS))
+    sn.add_argument("--space", choices=sorted(recommender.SPACES))
+    sn.add_argument("--style", choices=sorted(recommender.STYLES))
+    sn.add_argument("--scenario", default=None,
+                    help="스윕할 노선 하나 (skin_edp | ambient | forest) — 없으면 세 노선 모두")
+    sn.add_argument("--load", type=float, default=15.0, help="원료 민감도 기준 부향률 %% (기본 15)")
+    sn.add_argument("--delta", type=float, default=1.0, help="원료 1종 섭동 %%p (기본 1)")
+    sn.add_argument("--loads", default=None, help="부향률 격자 (예: 0.5,1,2,5,10,15,20,25,30,40)")
+    sn.add_argument("--json", action="store_true")
+    sn.add_argument("--out", default=None, help="sensitivity.json | sensitivity.md")
+    _add_plot_args(sn)
+    sn.set_defaults(func=cmd_sensitivity)
 
     pv = sub.add_parser("provenance", help="지표 정의·출처·경계 레지스트리")
     pv.add_argument("--kind", default=None, choices=sorted(provenance.KINDS))

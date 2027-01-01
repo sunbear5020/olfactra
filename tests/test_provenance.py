@@ -86,7 +86,7 @@ def test_context_lookup_and_kind_filter():
 def test_payload_is_json_safe_and_self_consistent():
     payload = provenance.as_dict()
     json.dumps(payload, ensure_ascii=False)
-    assert payload["schema_version"] == "0.5.0"
+    assert payload["schema_version"] == "0.6.0"
     assert payload["counts"] == provenance.counts()
     assert len(payload["indicators"]) == len(provenance.INDICATORS)
     assert {k["id"] for k in payload["kinds"]} == set(provenance.KINDS)
@@ -120,4 +120,24 @@ def test_gcms_and_balance_indicators_are_registered():
 def test_indicator_count_and_kind_counts():
     counts = provenance.counts()
     assert counts["measured"] >= 5 and counts["derived"] >= 7 and counts["heuristic"] >= 7
-    assert sum(counts.values()) == len(provenance.INDICATORS) == 24
+    assert sum(counts.values()) == len(provenance.INDICATORS) == 26
+
+
+# ---------------------------------------------------------------- v0.6.0 additions
+def test_sensitivity_indicators_are_registered_as_heuristics_with_boundaries():
+    from olfactra_core import sensitivity
+    ids = {i.id for i in provenance.INDICATORS}
+    assert {"load_sweep_sensitivity", "material_sensitivity"} <= ids
+    for iid in ("load_sweep_sensitivity", "material_sensitivity"):
+        ind = provenance.get(iid)
+        assert ind.kind == "heuristic"
+        assert "IFRA" in ind.boundary_ko and "휴리스틱" in ind.boundary_ko
+        assert ind.boundary_en and "IFRA" in ind.boundary_en and "heuristic" in ind.boundary_en
+        assert ind.basis_en
+        payload = ind.as_dict()
+        assert payload["boundary_en"] == ind.boundary_en and payload["basis_en"] == ind.basis_en
+    assert provenance.get("load_sweep_sensitivity").kind != "measured"
+    assert sensitivity.load_sweep.__doc__
+    payload = provenance.as_dict()
+    for ind in payload["indicators"]:
+        assert "boundary_en" in ind and "basis_en" in ind

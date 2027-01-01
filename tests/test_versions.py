@@ -1,4 +1,4 @@
-"""Accord snapshots, version history and version diffs (v0.5.0)."""
+"""Accord snapshots, version history and version diffs (v0.6.0)."""
 from __future__ import annotations
 
 import json
@@ -63,7 +63,7 @@ def test_diff_reports_material_note_safety_load_property_and_scenario_deltas():
     a = versions.make_snapshot(ACCORD_V1, "edp", 50, 20, version=1)
     b = versions.make_snapshot(ACCORD_V2, "edp", 50, 20, version=2)
     d = versions.diff_snapshots(a, b)
-    assert d["schema_version"] == "0.5.0"
+    assert d["schema_version"] == "0.6.0"
     assert d["labels"] == {"a": "v1", "b": "v2"}
     assert d["changed"] is True
 
@@ -167,8 +167,8 @@ def test_bundle_export_and_import_roundtrip_is_idempotent():
 
     bundle = versions.bundle_export([h1, h2])
     assert bundle["kind"] == "olfactra-accord-history"
-    assert bundle["schema_version"] == "0.5.0"
-    assert bundle["app_version"] == "0.5.0"
+    assert bundle["schema_version"] == "0.6.0"
+    assert bundle["app_version"] == "0.6.0"
     json.dumps(bundle, ensure_ascii=False)
 
     restored = versions.bundle_import(bundle)

@@ -883,7 +883,7 @@ class GcmsAnalysis:
 
 
 #: document shape of the GC-MS bundle
-SCHEMA_VERSION = "0.5.0"
+SCHEMA_VERSION = "0.6.0"
 
 #: minimum matched-area share before the reconstruction is called "partial"
 PARTIAL_COVERAGE_PCT = 50.0

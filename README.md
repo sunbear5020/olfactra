@@ -10,10 +10,11 @@ Clean-room, public-data, **MIT-licensed** fragrance intelligence by
 - Web workbench (browser only, no install): <https://sunbear5020.github.io/olfactra/>
 - Workbench source in this repository: [`web/`](web/) — the same files the live site serves
 - Python engine: this repository (`deploy/olfactra/`)
-- Version: **0.5.0 (OLFACTRA Core)** · JSON schema `0.5.0` · 53 molecules · 22 atlas entries ·
-  15 accords · 9 product types · 24 documented indicators · GC-MS composition reader with a
+- Version: **0.6.0 (OLFACTRA Core)** · JSON schema `0.6.0` · 53 molecules · 22 atlas entries ·
+  15 accords · 9 product types · 26 documented indicators · GC-MS composition reader with a
   literature retention-index cross-check · multi-scenario (skin · ambient · scent card) evaluation ·
-  accord version history & version diffs · KR/EN workbench
+  accord version history & version diffs · fragrance-load sweep & one-material sensitivity ·
+  publication figures (matplotlib extra) · KR/EN workbench
 
 > **What OLFACTRA does and does not do.** It proposes *candidate* accords and
 > formulas from public molecule and odour data, and it checks a formula against
@@ -54,6 +55,8 @@ AI가 향을 완벽히 예측하는 것이 아니라, **공개 분자·향조 �
 | **OLFACTRA MOLECULE** | 53개 공개 향료 분자의 구조(SMILES)·분자량·작용기·향조 벡터, 유사도·조화 점수, **RDKit 3D 좌표와 후각 수용체 결합 모형** | `olfactra_core/molecule.py`, `structure3d.py`, `docking.py` |
 | **OLFACTRA COMPARE** | 두 배합(또는 프리셋 A·B)의 노트 피라미드, 물성 분포(평균 분자량·LogP·TPSA), 안전 한도 여유분(headroom) 비교 | `olfactra_core/compare.py` |
 | **OLFACTRA VERSIONS** | (0.5.0) 아코드 스냅샷·버전 이력(v1, v2, …), 원료 비중 Δ·노트 피라미드 Δ·안전 headroom Δ·최대 부향률 Δ·물성 Δ 비교(diff), 복원·복제·삭제, JSON 번들 내보내기·불러오기 | `olfactra_core/versions.py` |
+| **OLFACTRA SENSITIVITY** | (0.6.0) **부향률 스윕**: 같은 조성을 0.5–40% 부향률 격자에서 세 노선으로 다시 계산해 판정·최대 상한 사용률·상한 여유·제약 원료를 산출하고 `ok → caution → over` 전환 임계 부향률을 이분법으로 탐색(40% 안에 없으면 `None`). **원료 민감도**: 원료 1종을 ±δ %p 섭동 후 정규화해 최대 상한 사용률·여유·노트 비중·평균 MW/LogP/TPSA·평균 휘발성 변화량 계산 | `olfactra_core/sensitivity.py` |
+| **OLFACTRA FIGURES** | (0.6.0) 출판용 그림 ― `load_sweep`(3노선 최대 상한 사용률 곡선·임계선·제약 원료 주석), `note_pyramid`(노트 비중 + 휴리스틱 작업 범위 밴드), `gcms_profile`(매칭/미매칭 면적% + RI 편차 Δ)을 SVG·PNG(300–600 dpi)·PDF·ko/en으로. matplotlib 선택 의존성 | `olfactra_core/figures.py` |
 | **OLFACTRA GCMS** | GC-MS/CSV·JSON 조성표를 분자 라이브러리에 매칭(CID→CAS→이름)해 커버리지·미매칭 성분을 보고하고, (0.4.0) **RI 교차 검증**과 미동정 피크 **RI 후보**를 붙인 뒤, 매칭 조성으로 향조·노트·휘발성을 재구성하고 STUDIO 안전 게이트를 돌립니다. `to_studio_formula()`로 배합기로 바로 전달 | `olfactra_core/gcms.py`, `retention.py`, `examples/gcms_*.csv` |
 | **OLFACTRA RI** | 53개 라이브러리 분자의 **문헌 머무름 지수**(DB-5/HP-5·DB-Wax, Babushok·Linstrom·Zenkevich 2011 NIST) 기준표와 `verified/caution/mismatch/no_ref` 판정·±30 후보 탐색 | `olfactra_core/retention.py` |
 | **OLFACTRA METHOD** | 지표별 수식·근거·참고문헌·경계를 **측정/유도/휴리스틱**으로 구조화한 레지스트리 — 보고서·API·웹 패널이 같은 내용을 씀 | `olfactra_core/provenance.py` |
@@ -81,7 +84,7 @@ python -m olfactra_core compare --a forest-breath --b frankincense-rite --volume
 python -m olfactra_core compare --a "linalool=60,cedrol=40" --b "limonene=70,cedrol=30" \
     --product-a edp --product-b reed_diffuser --out compare.md
 python -m olfactra_core provenance --kind heuristic
-python -m olfactra_core --version                     # olfactra 0.5.0
+python -m olfactra_core --version                     # olfactra 0.6.0
 
 # v0.3.0 — GC-MS 조성 분석 · 노트 균형 진단
 python -m olfactra_core gcms examples/gcms_hinoki.csv --product reed_diffuser --volume 100 --load 20
@@ -95,6 +98,13 @@ python -m olfactra_core gcms examples/gcms_lavender_wax.csv --column wax --md
 python -m olfactra_core gcms examples/gcms_hinoki.csv --out hinoki.xlsx                   # RICheck·RICandidates 시트
 python -m olfactra_core scenarios --accord "alpha-pinene=30,eucalyptol=8,bornyl acetate=10,cedrol=10,linalool=18,limonene=8,coumarin=4,geraniol=6,beta-caryophyllene=6"
 python -m olfactra_core scenarios --mood calm --space study --json --out scenarios.json
+
+# v0.6.0 — 부향률 스윕 · 원료 민감도 · 출판용 그림(matplotlib 선택 의존성)
+python -m olfactra_core sensitivity --accord "alpha-pinene=30,limonene=20,linalool=30,cedrol=20"
+python -m olfactra_core sensitivity --accord "alpha-pinene=30,limonene=20,linalool=30,cedrol=20" --scenario skin_edp --load 15 --delta 1 --json
+python -m olfactra_core formulate --product edp --volume 50 --load 15 --accord "alpha-pinene=30,limonene=20,linalool=30,cedrol=20" \
+    --plots-dir deliverables/olfactra-v0.6-figures --plot-format svg,png,pdf --plot-lang ko --plot-dpi 300
+python -m olfactra_core gcms --demo hinoki --product reed_diffuser --volume 100 --load 20 --plots-dir figures --plot-lang en
 ```
 
 로컬 API(FastAPI):
@@ -118,6 +128,7 @@ python -m pytest -q        # pytest 전체 통과, ~10초 (오프라인 전용, 
 - **이 저장소 안의 원본**: `web/index.html` · `web/styles.css` · `web/app.js` · `web/mol3d.js` · `web/data.js`
   (라이브 사이트와 같은 파일입니다. `data.js`는 `tools/build_web_data.py`로 엔진 라이브러리에서
   다시 만들 수 있습니다. 3D 좌표와 도킹 포즈도 이때 RDKit으로 계산되어 함께 들어갑니다.)
+- **v0.6.0 워크벤치**: **STUDIO** 탭에 **부향률 안전 여유 곡선 · 원료 민감도** 카드가 추가됐습니다 — 같은 배합을 부향률 0.5–40% 격자에서 세 노선으로 훑은 **부향률 스윕 곡선**(SVG, 판정 임계선 0.6·1.0과 제약 원료 주석), 노선별 **전환 임계 부향률 표**, 원료 1종 ±1%p **민감도 표**, 그리고 곡선의 **SVG / PNG 2× 내려받기** 버튼. JS 계산은 Python `sensitivity.py`와 같은 계량 모델이며 `tests/web_smoke.py`가 허용오차 내 일치를 검증합니다. JSON 번들에 `sensitivity` 블록(`load_sweep`·`material`), Markdown 보고서에 6장(부향률 스윕·원료 민감도), METHOD 지표 26종(신규 2종은 경계 문구 KR/EN 병기), JSON은 `schema_version: "0.6.0"`입니다. EN 모드의 캐리어명·역할·IFRA 범주가 영문으로 표시됩는다.
 - **v0.5.0 워크벤치**: **STUDIO** 탭에 **아코드 버전 히스토리** 카드가 추가됐습니다 — 아코드별 이름·메모·태그·버전(v1, v2, …)·저장 시각을 기록하고, 이전 버전과의 **원료 비중 Δ·노트 피라미드 Δ·3노선 안전 여유 Δ·물성 Δ**를 즉시 비교(diff)하며, 원하는 버전으로 복원·복제·삭제하고 **아코드 번들 JSON**을 내보내고 불러옵니다. 상단에 **KR | EN** 언어 토글(localStorage 유지, 기본 KR)이 붙어 헤더·탭·주요 라벨·버튼·안전 게이트·RI 배지·버전 비교·빈 상태 문구가 두 언어로 전환됩니다. 정유 라이브러리가 43 → **53개 분자**로 확장(camphene·3-carene·terpinolene·γ-terpinene·α-thujene·borneol·α-cadinol·α-muurolol·α-phellandrene·β-phellandrene — 모두 Babushok et al. 2011 Table 1의 문헌 RI 포함)됐고, JSON은 `schema_version: "0.5.0"`입니다.
 - **v0.4.0 워크벤치**: **GCMS** 탭에 **컬럼 선택기**(`DB-5 / HP-5 비극성` ↔ `DB-WAX 극성`)가 붙어 입력 RI를
   어느 컬럼 상에서 읽을지 고를 수 있고, 매칭 표에 `RI(입력/문헌)`·`RI 검증` 배지(일치·주의·불일치·문헌값 없음),
@@ -233,12 +244,17 @@ STUDIO에는 대표 천연 아코드 프리셋 3종(편백 피톤치드·라벤�
    미매칭 성분 보고, 향조·노트·휘발성 재구성, STUDIO 안전 게이트 연동, `to_studio_formula()`),
    노트 균형 진단·보완 제안(작업 범위 대비 편중, headroom 기반 재계산 검증, 이 조성의 최대 부향률),
    지표 19종·JSON schema 0.3.0·Excel `Balance` 시트, 워크벤치 v0.3(GCMS 탭, STUDIO로 배합 보내기).
-4. **Core 0.4 (지금)** — **RI 교차 검증**(문헌 기준표 43분자 중 DB-5 37·DB-Wax 36, Δ 판정 4단계,
-   미동정 피크 ±30 후보), **다중 노선 일괄 평가**(피부·공간·시향 1% + 아코드 프리셋 3종 + localStorage 저장),
-   지표 22종·참고문헌 15건·JSON schema 0.4.0·Excel `RICheck`·`RICandidates`·`Scenarios` 시트,
-   워크벤치 v0.4(컬럼 선택기·RI 배지·다중 노선 카드).
-5. **0.5 (다음)** — 아코드 버전 관리(이름·수정 이력), 다국어(EN·JP) UI, 실험 설계 모듈(희석 계열·패널 척도),
-   실험실 실측 GC-MS·RI 값으로 기준표 검증.
+4. **Core 0.4** — **RI 교차 검증**(문헌 기준표, Δ 판정 4단계, 미동정 피크 ±30 후보), **다중 노선 일괄 평가**
+   (피부·공간·시향 1% + 아코드 프리셋 3종 + localStorage 저장), 지표 22종·JSON schema 0.4.0·Excel
+   `RICheck`·`RICandidates`·`Scenarios` 시트, 워크벤치 v0.4(컬럼 선택기·RI 배지·다중 노선 카드).
+5. **Core 0.5** — 아코드 스냅샷·버전 이력(v1, v2, …)과 버전 diff, KR/EN 워크벤치, 문헌 검증 산림 정유
+   성분 10종(53개 분자)과 RI 기준표 확장, 지표 24종·JSON schema 0.5.0.
+6. **Core 0.6 (지금)** — **부향률 스윕·판정 전환 임계 부향률**, **원료 민감도(±%p)**, **출판용 그림**
+   (`load_sweep`·`note_pyramid`·`gcms_profile`, SVG/PNG/PDF, ko/en, matplotlib 선택 의존성),
+   지표 26종 · JSON schema 0.6.0 · Excel `LoadSweep`·`Sensitivity` 시트 · Markdown 6장 ·
+   워크벤치 v0.6(부향률 스윕 SVG·민감도 표·SVG/PNG 2× 내려받기, EN 데이터 문구 정리).
+7. **0.7 (다음 후보)** — 실험실 실측 GC-MS·RI 값으로 기준표 검증(미확보), 시향 패널 척도·희석 계열 실험 설계,
+   아코드 비교·시각화 확장.
 
 ### CI (GitHub Actions)
 
@@ -261,8 +277,12 @@ formula with a safety gate and a note-balance diagnosis, (3) documents the
 origins of aromatic materials, (4) lets you explore fragrance molecules and their
 odour profiles, (5) reads a GC-MS composition table, matches it to the molecule
 library and rebuilds the measured blend inside the same safety gate, and
-(6) cross-checks a measured retention index against a published NIST compilation
-and judges the same concentrate on skin, ambient and a 1 % scent card.
+(6) cross-checks a measured retention index against a published NIST compilation,
+(7) judges the same concentrate on skin, ambient and a 1 % scent card, and
+(8) sweeps the fragrance load (0.5–40 %) for the transition loads where the
+verdict turns caution or over ceiling and perturbs one material at a time to show
+which material drives the ceiling. Publication figures (load sweep, note pyramid,
+GC-MS coverage + RI deviation) are an optional matplotlib extra.
 
 It is deliberately **not** a scent-prediction oracle. It narrows the search
 space from public data and hands the candidate back to a human nose, a GC-MS
@@ -311,6 +331,8 @@ folder `/web`.
 | GET | `/api/gcms/examples` | bundled demo compositions (illustrative, not measured here) |
 | GET | `/api/scenarios` | the three exposure scenarios and the accord presets |
 | POST | `/api/scenarios` | one composition judged on skin · ambient · 1 % scent card |
+| POST | `/api/versions/snapshot`, `/api/versions/diff` | accord snapshot / version-to-version diff |
+| POST | `/api/sensitivity` | load sweep (transition loads) + one-material sensitivity (±δ pp) |
 | GET | `/api/ri` | literature retention-index table, columns, thresholds, boundary |
 | GET | `/api/provenance` | indicator registry (`kind`, `context` filters) |
 | GET | `/api/descriptors` | derived LogP/TPSA/HBD/HBA/rotors and their method |
@@ -333,6 +355,9 @@ olfactra_core/
   studio.py       # product types, dilution math, exposure-aware safety gate, balance diagnosis
   gcms.py         # GC-MS table/JSON parser, library matching, composition reconstruction
   retention.py    # literature Kováts RI table (DB-5 · DB-Wax), verification and candidates
+  versions.py     # accord snapshots, version history and version diffs
+  sensitivity.py  # fragrance-load sweep, verdict transition loads, one-material sensitivity
+  figures.py      # optional publication figures (matplotlib extra): SVG · PNG · PDF, ko/en
   recommender.py  # 15 curated accords, interpretable tag scoring
   exporter.py     # CSV / JSON / multi-sheet Excel / Markdown, GC-MS report
   cli.py          # python -m olfactra_core ...

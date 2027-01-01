@@ -89,6 +89,8 @@ class Indicator:
     boundary_ko: str
     used_in: tuple[str, ...]
     references: tuple[Reference, ...] = field(default_factory=tuple)
+    basis_en: str = ""
+    boundary_en: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -102,6 +104,8 @@ class Indicator:
             "inputs": list(self.inputs),
             "basis_ko": self.basis_ko,
             "boundary_ko": self.boundary_ko,
+            "basis_en": self.basis_en,
+            "boundary_en": self.boundary_en,
             "used_in": list(self.used_in),
             "references": [r.as_dict() for r in self.references],
         }
@@ -704,6 +708,81 @@ INDICATORS: tuple[Indicator, ...] = (
         used_in=("MOLECULE", "3D 결합"),
         references=(_BW, _MAINLAND),
     ),
+    Indicator(
+        id="load_sweep_sensitivity",
+        label_ko="부향률 스윕 · 판정 전환 임계 부향률",
+        label_en="Load sweep · verdict transition loads",
+        kind="heuristic",
+        unit="% 부향률 · ratio · % 여유",
+        formula=(
+            "for L in loads(0.5…40%): formulate(pt_s, V_s, L, shares) → status · max_cap_ratio = max_i(w/w_i / cap_i) · "
+            "headroom = 1 − max_cap_ratio · argmax_i = bottleneck ; transition = bisection of the verdict "
+            "(ok→caution at ratio ≥ 0.6, over at ratio > 1.0 or L > load_max) ; None if not reached by 40%"
+        ),
+        inputs=("배합 조성", "부향률 격자", "제형별 노출 경로 계수", "원료별 실무 상한", "제품 권장 부향률"),
+        basis_ko=(
+            "같은 조성을 0.5–40% 부향률 격자(14개)에서 STUDIO·다중 노선 평가와 동일한 계량 모델로 다시 계산해 "
+            "세 노선(피부 도포 EDP Cat.4 · 공간 디퓨징 Cat.10A · 산림 시향지)의 판정·최대 상한 사용률·상한 여유·"
+            "제약 원료를 산출하고, 판정이 ok → 주의 → 초과로 전환되는 임계 부향률을 이분법으로 찾습니다. "
+            "40% 안에서 전환이 없으면 추정하지 않고 None으로 남깁니다."
+        ),
+        boundary_ko=(
+            "판정과 임계 부향률은 휴리스틱 안전 게이트와 제품 권장 부향률에 따른 모델 판정의 전환이며 "
+            "IFRA 인증·규제 판단·화장품 안전성 평가가 아닙니다. 부향률이 제품 권장 상한을 넘으면 원료 상한에 "
+            "닿지 않아도 초과로 판정되므로, 전환점은 '상한에 닿는 부향률'과 같은 말이 아닙니다."
+        ),
+        used_in=("STUDIO", "API", "보고서", "Excel", "그림"),
+        references=(_IFRA, _PUBLIC_GUIDANCE),
+        basis_en=(
+            "Recomputes the same dilution model as STUDIO and the three-route comparison over a 0.5–40% load grid "
+            "(14 points) for skin leave-on EDP Cat.4, ambient diffuser Cat.10A and the forest scent card: verdict, "
+            "max ceiling usage, headroom and binding material. The loads where the verdict turns ok → caution → "
+            "over are found by bisection; a transition not reached by 40% is left as None rather than estimated."
+        ),
+        boundary_en=(
+            "Verdicts and transition loads are flips of the heuristic safety gate plus each product's recommended "
+            "load, not IFRA certification, a regulatory judgement or a cosmetics safety assessment. A load above "
+            "the product's recommended maximum is judged over even if no material reaches its ceiling, so a "
+            "transition load is not the same thing as the load at which a material ceiling is reached."
+        ),
+    ),
+    Indicator(
+        id="material_sensitivity",
+        label_ko="원료 민감도 (±%p 1종 섭동)",
+        label_en="One-material sensitivity (±pp perturbation)",
+        kind="heuristic",
+        unit="Δratio · Δ%p · Δg/mol · ΔÅ²",
+        formula=(
+            "share_i′ = share_i ± delta_pct → renormalise → formulate(pt, V, load) → Δ(max_cap_ratio, headroom, "
+            "note_share top/middle/base, mean MW/LogP/TPSA, mean volatility) = moved − base ; rows ordered by "
+            "max |Δ max_cap_ratio|"
+        ),
+        inputs=("배합 조성", "δ %p(기본 ±1)", "시나리오·부향률", "물성(유도)·휘발성 지수(휴리스틱)"),
+        basis_ko=(
+            "조성에서 원료 한 종을 +δ %p, −δ %p만큼 움직여 100%로 다시 정규화한 뒤 같은 계량 모델로 다시 "
+            "계산합니다. 최대 상한 사용률·상한 여유·탑/미들/베이스 비중·질량 가중 평균 MW·LogP·TPSA·"
+            "비중 가중 평균 휘발성의 변화량(이동 후 − 기준)을 원료마다 두 방향으로 보고합니다."
+        ),
+        boundary_ko=(
+            "국소 1종 섭동의 산술 차이이며 인과·관능·안전 판정이 아닙니다. 상한과 노트 작업 범위는 휴리스틱, "
+            "평균 MW·LogP·TPSA는 구조 계산 유도 물성, 평균 휘발성은 노트·분자량 기반 휴리스틱 지수입니다. "
+            "향의 좋음·지속시간·안전성을 보장하지 않으며 IFRA 인증·규제 판단·안전성 평가를 대체하지 않습니다."
+        ),
+        used_in=("STUDIO", "API", "보고서", "Excel"),
+        references=(_IFRA, _PUBLIC_GUIDANCE, _CRIPPEN, _ERTL),
+        basis_en=(
+            "Moves one material by +δ pp and −δ pp of the concentrate, re-normalises to 100% and recomputes the "
+            "same dilution model. Reports deltas (moved − base) in max ceiling usage, headroom, Top/Middle/Base "
+            "shares, mass-weighted mean MW · LogP · TPSA and share-weighted mean volatility for both directions."
+        ),
+        boundary_en=(
+            "An arithmetic difference from a local one-material perturbation, not a causal, sensory or safety "
+            "judgement. Ceilings and note bands are heuristics, mean MW / LogP / TPSA are derived descriptors and "
+            "mean volatility is a note- and MW-based heuristic index. It does not guarantee how pleasant, "
+            "long-lasting or safe the blend is and does not replace IFRA certification, regulatory judgement or a "
+            "cosmetics safety assessment."
+        ),
+    ),
 )
 
 _BY_ID: dict[str, Indicator] = {i.id: i for i in INDICATORS}
@@ -764,7 +843,7 @@ BOUNDARIES: dict[str, str] = {
 def as_dict() -> dict[str, Any]:
     """Serialisable registry, used by the API, the reports and the web panel."""
     return {
-        "schema_version": "0.5.0",
+        "schema_version": "0.6.0",
         "kinds": [{"id": k, "label": KINDS[k], "description_ko": KIND_DESCRIPTION_KO[k]}
                   for k in KIND_ORDER],
         "counts": counts(),

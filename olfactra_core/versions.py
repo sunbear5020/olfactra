@@ -59,7 +59,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from . import __version__, molecule as mol_lib, studio
 from .compare import property_profile
 
-SCHEMA_VERSION = "0.5.0"
+SCHEMA_VERSION = "0.6.0"
 BUNDLE_KIND = "olfactra-accord-history"
 
 #: Headline fields of a snapshot that a diff compares.  Kept in one place so the

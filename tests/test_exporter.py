@@ -57,12 +57,12 @@ def test_library_tables():
 # ------------------------------------------------------------------ v0.2.0 reports
 def test_json_bundle_declares_its_schema(sample_formula):
     data = json.loads(exporter.formula_to_json(sample_formula))
-    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.5.0"
-    assert data["meta"]["schema_version"] == "0.5.0"
-    assert data["meta"]["version"] == "0.5.0"
+    assert data["schema_version"] == exporter.SCHEMA_VERSION == "0.6.0"
+    assert data["meta"]["schema_version"] == "0.6.0"
+    assert data["meta"]["version"] == "0.6.0"
     # the methodology travels with the numbers
     methodology = data["methodology"]
-    assert methodology["schema_version"] == "0.5.0"
+    assert methodology["schema_version"] == "0.6.0"
     assert len(methodology["indicators"]) >= 12
     assert {k["id"] for k in methodology["kinds"]} == {"measured", "derived", "heuristic"}
 
@@ -70,7 +70,7 @@ def test_json_bundle_declares_its_schema(sample_formula):
 def test_json_can_omit_the_methodology_for_size(sample_formula):
     lean = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
     assert "methodology" not in lean
-    assert lean["schema_version"] == "0.5.0"
+    assert lean["schema_version"] == "0.6.0"
     assert lean["formula"]["product_type"] == "edp"
 
 
@@ -90,11 +90,11 @@ def test_xlsx_has_a_methodology_sheet(sample_formula, tmp_path):
 def test_markdown_report_has_every_section(sample_formula):
     text = exporter.formula_to_markdown(sample_formula)
     for heading in ("# OLFACTRA 배합 보고서", "## 1. 계량표", "## 2. 노트 피라미드",
-                    "## 3. 물성 프로파일", "## 4. 안전 판정", "## 6. 방법론·출처·경계",
-                    "## 7. 재현"):
+                    "## 3. 물성 프로파일", "## 4. 안전 판정", "## 6. 부향률 스윕 · 원료 민감도",
+                    "## 7. 방법론·출처·경계", "## 8. 재현"):
         assert heading in text, heading
     assert "리날룰" in text
-    assert "schema `0.5.0`" in text
+    assert "schema `0.6.0`" in text
     assert "python -m olfactra_core formulate" in text
     assert "FEI · HEL" in text
     # the property profile is present and labelled as derived
@@ -229,9 +229,78 @@ def test_gcms_xlsx_without_ri_keeps_the_sheet(tmp_path):
 
 def test_json_schema_is_0_4_0_everywhere():
     from olfactra_core import compare, gcms, provenance
-    assert exporter.SCHEMA_VERSION == "0.5.0"
-    assert gcms.SCHEMA_VERSION == "0.5.0"
-    assert provenance.as_dict()["schema_version"] == "0.5.0"
+    assert exporter.SCHEMA_VERSION == "0.6.0"
+    assert gcms.SCHEMA_VERSION == "0.6.0"
+    assert provenance.as_dict()["schema_version"] == "0.6.0"
     a = __import__("olfactra_core").studio.formulate("edp", 50, 20, {"linalool": 60, "cedrol": 40})
     b = __import__("olfactra_core").studio.formulate("edt", 50, 10, {"limonene": 60, "cedrol": 40})
-    assert compare.compare_formulas(a, b).as_dict()["schema_version"] == "0.5.0"
+    assert compare.compare_formulas(a, b).as_dict()["schema_version"] == "0.6.0"
+
+
+# ---------------------------------------------------------------- v0.6.0 sensitivity
+def test_formula_bundle_carries_the_sensitivity_block(sample_formula):
+    from olfactra_core import sensitivity
+    data = json.loads(exporter.formula_to_json(sample_formula, include_methodology=False))
+    sens = data["sensitivity"]
+    assert set(sens) == {"load_sweep", "material"}
+    accord = {r.id: r.share_pct for r in sample_formula.rows}
+    direct = sensitivity.load_sweep(accord)
+    assert [s["id"] for s in sens["load_sweep"]["scenarios"]] == [
+        "skin_leave_on", "ambient_diffuser", "forest_card"]
+    assert sens["load_sweep"]["loads"] == direct["loads"]
+    assert [s["transition_points"] for s in sens["load_sweep"]["scenarios"]] == [
+        s["transition_points"] for s in direct["scenarios"]]
+    mat = sens["material"]
+    assert mat["scenario"] == "skin_leave_on" and mat["load_pct"] == 15.0 and mat["delta_pct"] == 1.0
+    assert len(mat["rows"]) == len(accord)
+    assert {r["id"] for r in mat["rows"]} == set(accord)
+    for row in mat["rows"]:
+        assert "max_cap_ratio" in row["plus"]["delta"] and "mean_volatility" in row["plus"]["delta"]
+        assert set(row["plus"]["delta"]["note_share_pct"]) == {"top", "middle", "base"}
+    # boundary text travels with the numbers
+    assert "IFRA" in sens["load_sweep"]["boundary_ko"]
+    assert "IFRA" in sens["material"]["boundary_en"]
+
+
+def test_markdown_report_has_a_sensitivity_section(sample_formula):
+    text = exporter.formula_to_markdown(sample_formula)
+    assert "## 6. 부향률 스윕 · 원료 민감도 (휴리스틱)" in text
+    assert "### 6.1 부향률 스윕" in text and "### 6.2 원료 민감도" in text
+    assert "주의 전환 부향률" in text and "초과 전환 부향률" in text
+    assert "Δ상한 사용률" in text and "Δ상한 여유" in text
+    assert "부향률 스윕 경계" in text and "원료 민감도 경계" in text
+    assert "| 0.5 |" in text and "| 40 |" in text
+    # method section was renumbered after the new section
+    assert text.index("## 6.") < text.index("## 7. 방법론·출처·경계") < text.index("## 8. 재현")
+
+
+def test_xlsx_has_load_sweep_and_sensitivity_sheets(sample_formula, tmp_path):
+    import openpyxl
+    path = exporter.formula_to_xlsx(sample_formula, tmp_path / "recipe.xlsx")
+    wb = openpyxl.load_workbook(path)
+    assert "LoadSweep" in wb.sheetnames and "Sensitivity" in wb.sheetnames
+    ws = wb["LoadSweep"]
+    header = [c.value for c in ws[1]]
+    for column in ("scenario_id", "load_pct", "status", "max_cap_ratio", "headroom_pct",
+                   "bottleneck_material", "ok_to_caution_load_pct", "caution_to_over_load_pct"):
+        assert column in header
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    assert len(rows) == 3 * 14
+    scenarios = {r[header.index("scenario_id")] for r in rows}
+    assert scenarios == {"skin_leave_on", "ambient_diffuser", "forest_card"}
+    # every cell is a flat scalar (no list/dict that openpyxl would choke on)
+    for row in rows:
+        assert all(not isinstance(v, (list, dict)) for v in row)
+
+    ws2 = wb["Sensitivity"]
+    header2 = [c.value for c in ws2[1]]
+    for column in ("scope", "material", "share_pct", "delta_max_cap_ratio", "delta_headroom_pct",
+                   "delta_note_top_pp", "delta_mean_mw", "delta_mean_logp", "delta_mean_tpsa",
+                   "delta_mean_volatility"):
+        assert column in header2
+    rows2 = list(ws2.iter_rows(min_row=2, values_only=True))
+    scopes = [r[header2.index("scope")] for r in rows2]
+    assert scopes.count("base") == 1 and scopes.count("plus") == len(sample_formula.rows)
+    assert scopes.count("minus") == len(sample_formula.rows)
+    for row in rows2:
+        assert all(not isinstance(v, (list, dict)) for v in row)
